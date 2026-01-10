@@ -2,6 +2,7 @@
 #include "file_scanner.h"
 #include "vault_manager.h"
 #include "markdown_parser.h"
+#include "content_block_extractor.h"
 #include <httplib.h>
 #include <nlohmann/json.hpp>
 #include <iostream>
@@ -236,6 +237,69 @@ void IPCServer::setupRoutes() {
                 {"body", doc.body},
                 {"headings", headingsJson},
                 {"links", linksJson}
+            };
+
+            res.set_content(response.dump(), "application/json");
+
+        } catch (const std::runtime_error& e) {
+            res.status = 400;
+            json errorResponse = {{"error", e.what()}};
+            res.set_content(errorResponse.dump(), "application/json");
+
+        } catch (const std::exception& e) {
+            res.status = 500;
+            json errorResponse = {{"error", e.what()}};
+            res.set_content(errorResponse.dump(), "application/json");
+        }
+    });
+
+    // Extract content blocks
+    server_->Post("/api/extract-blocks", [this](const httplib::Request& req, httplib::Response& res) {
+        using json = nlohmann::json;
+
+        addCorsHeaders(res);
+
+        try {
+            auto requestBody = json::parse(req.body);
+
+            if (!requestBody.contains("filePath")) {
+                res.status = 400;
+                res.set_content(R"({"error":"Missing 'filePath' parameter"})", "application/json");
+                return;
+            }
+
+            std::string filePath = requestBody["filePath"];
+
+            // Parse the markdown file
+            MarkdownParser parser;
+            auto doc = parser.parse(filePath);
+
+            // Extract content blocks
+            ContentBlockExtractor extractor;
+            auto blocks = extractor.extract(doc, filePath);
+
+            // Convert to JSON
+            json blocksJson = json::array();
+            for (const auto& block : blocks) {
+                std::string typeStr;
+                switch (block.type) {
+                    case BlockType::FORMULA: typeStr = "FORMULA"; break;
+                    case BlockType::TASK: typeStr = "TASK"; break;
+                    case BlockType::EVENT: typeStr = "EVENT"; break;
+                    case BlockType::SUMMARY: typeStr = "SUMMARY"; break;
+                }
+
+                blocksJson.push_back({
+                    {"type", typeStr},
+                    {"category", block.category},
+                    {"content", block.content},
+                    {"sourceFile", block.sourceFile},
+                    {"lineNumber", block.lineNumber}
+                });
+            }
+
+            json response = {
+                {"data", blocksJson}
             };
 
             res.set_content(response.dump(), "application/json");
