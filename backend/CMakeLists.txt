@@ -43,6 +43,7 @@ set(SOURCES
     src/file_scanner.cpp
     src/vault_manager.cpp
     src/markdown_parser.cpp
+    src/content_block_extractor.cpp
     # Add more source files as we implement them
 )
 
