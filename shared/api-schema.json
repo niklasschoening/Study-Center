@@ -1,0 +1,108 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Study-Center API Schema",
+  "description": "API contract between C++ backend and Electron frontend",
+  "version": "1.0.0",
+
+  "endpoints": {
+    "health": {
+      "method": "GET",
+      "path": "/health",
+      "description": "Health check endpoint",
+      "response": {
+        "type": "object",
+        "properties": {
+          "status": { "type": "string", "enum": ["ok"] }
+        }
+      }
+    },
+
+    "ping": {
+      "method": "GET",
+      "path": "/api/ping",
+      "description": "Test endpoint for IPC connection",
+      "response": {
+        "type": "object",
+        "properties": {
+          "message": { "type": "string" }
+        }
+      }
+    },
+
+    "scanVault": {
+      "method": "POST",
+      "path": "/api/scan-vault",
+      "description": "Scan Obsidian vault for markdown files",
+      "request": {
+        "type": "object",
+        "properties": {
+          "path": { "type": "string" }
+        },
+        "required": ["path"]
+      },
+      "response": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/definitions/FileMetadata"
+            }
+          }
+        }
+      }
+    }
+  },
+
+  "definitions": {
+    "FileMetadata": {
+      "type": "object",
+      "properties": {
+        "path": { "type": "string" },
+        "filename": { "type": "string" },
+        "size": { "type": "number" },
+        "modified": { "type": "string", "format": "date-time" },
+        "module": { "type": "string" }
+      },
+      "required": ["path", "filename", "size", "modified", "module"]
+    },
+
+    "Vault": {
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "path": { "type": "string" },
+        "created": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "path", "created"]
+    },
+
+    "Task": {
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "category": { "type": "string" },
+        "dueDate": { "type": ["string", "null"], "format": "date" },
+        "completed": { "type": "boolean" },
+        "sourceFile": { "type": "string" }
+      },
+      "required": ["id", "title", "category", "completed", "sourceFile"]
+    },
+
+    "Event": {
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "title": { "type": "string" },
+        "category": { "type": "string" },
+        "startTime": { "type": "string", "format": "date-time" },
+        "durationMinutes": { "type": "number" },
+        "sourceFile": { "type": "string" }
+      },
+      "required": ["id", "title", "category", "startTime", "durationMinutes", "sourceFile"]
+    }
+  }
+}

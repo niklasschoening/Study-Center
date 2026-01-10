@@ -1,0 +1,82 @@
+# Build outputs
+/backend/build/
+/frontend/dist/
+/frontend/node_modules/
+/build/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# Windows
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+
+# CMake
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+install_manifest.txt
+*.cmake
+!CMakeLists.txt
+
+# C++
+*.o
+*.obj
+*.exe
+*.out
+*.app
+*.dylib
+*.so
+*.a
+*.lib
+
+# TypeScript
+*.tsbuildinfo
+
+# Logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Testing
+coverage/
+.nyc_output/
+
+# Environment
+.env
+.env.local
+.env.*.local
+
+# Package manager
+package-lock.json
+yarn.lock
+pnpm-lock.yaml
+
+# Electron
+out/
+dist-electron/
+release/
+
+# Temporary files
+*.tmp
+*.temp
+.cache/
+
+# User data (runtime)
+*.db
+*.sqlite
+*.sqlite3
+google_tokens.json
+config.json
