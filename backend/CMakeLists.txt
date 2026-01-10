@@ -39,11 +39,11 @@ include_directories(${CMAKE_SOURCE_DIR}/external/httplib)
 # Source Files
 set(SOURCES
     src/main.cpp
+    src/ipc_server.cpp
     # Add more source files as we implement them
     # src/file_scanner.cpp
     # src/markdown_parser.cpp
     # src/vault_manager.cpp
-    # src/ipc_server.cpp
 )
 
 # Executable
