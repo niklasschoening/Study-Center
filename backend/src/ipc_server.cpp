@@ -1,6 +1,7 @@
 #include "ipc_server.h"
 #include "file_scanner.h"
 #include "vault_manager.h"
+#include "markdown_parser.h"
 #include <httplib.h>
 #include <nlohmann/json.hpp>
 #include <iostream>
@@ -196,6 +197,53 @@ void IPCServer::setupRoutes() {
                 json errorResponse = {{"error", "Vault not found"}};
                 res.set_content(errorResponse.dump(), "application/json");
             }
+
+        } catch (const std::exception& e) {
+            res.status = 500;
+            json errorResponse = {{"error", e.what()}};
+            res.set_content(errorResponse.dump(), "application/json");
+        }
+    });
+
+    // Parse markdown file
+    server_->Post("/api/parse-file", [this](const httplib::Request& req, httplib::Response& res) {
+        using json = nlohmann::json;
+
+        addCorsHeaders(res);
+
+        try {
+            auto requestBody = json::parse(req.body);
+
+            if (!requestBody.contains("filePath")) {
+                res.status = 400;
+                res.set_content(R"({"error":"Missing 'filePath' parameter"})", "application/json");
+                return;
+            }
+
+            std::string filePath = requestBody["filePath"];
+
+            // Parse the file
+            MarkdownParser parser;
+            auto doc = parser.parse(filePath);
+
+            // Convert to JSON
+            json frontmatterJson = doc.frontmatter;
+            json headingsJson = doc.headings;
+            json linksJson = doc.links;
+
+            json response = {
+                {"frontmatter", frontmatterJson},
+                {"body", doc.body},
+                {"headings", headingsJson},
+                {"links", linksJson}
+            };
+
+            res.set_content(response.dump(), "application/json");
+
+        } catch (const std::runtime_error& e) {
+            res.status = 400;
+            json errorResponse = {{"error", e.what()}};
+            res.set_content(errorResponse.dump(), "application/json");
 
         } catch (const std::exception& e) {
             res.status = 500;
