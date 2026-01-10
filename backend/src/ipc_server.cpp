@@ -1,5 +1,7 @@
 #include "ipc_server.h"
+#include "file_scanner.h"
 #include <httplib.h>
+#include <nlohmann/json.hpp>
 #include <iostream>
 
 namespace studycenter {
@@ -31,6 +33,69 @@ void IPCServer::setupRoutes() {
 
         addCorsHeaders(res);
         res.set_content(R"({"message":"pong"})", "application/json");
+    });
+
+    // Scan vault endpoint
+    server_->Post("/api/scan-vault", [this](const httplib::Request& req, httplib::Response& res) {
+        using json = nlohmann::json;
+
+        addCorsHeaders(res);
+
+        try {
+            // Parse request body
+            auto requestBody = json::parse(req.body);
+
+            if (!requestBody.contains("path")) {
+                res.status = 400;
+                res.set_content(R"({"error":"Missing 'path' parameter"})", "application/json");
+                return;
+            }
+
+            std::string vaultPath = requestBody["path"];
+
+            // Scan the vault
+            FileScanner scanner;
+            auto files = scanner.scanVault(vaultPath);
+
+            // Convert to JSON
+            json filesJson = json::array();
+            for (const auto& file : files) {
+                filesJson.push_back({
+                    {"path", file.path.string()},
+                    {"filename", file.filename},
+                    {"size", file.size},
+                    {"modified", file.modified},
+                    {"module", file.module}
+                });
+            }
+
+            json response = {
+                {"data", filesJson}
+            };
+
+            res.set_content(response.dump(), "application/json");
+
+        } catch (const std::filesystem::filesystem_error& e) {
+            res.status = 400;
+            json errorResponse = {
+                {"error", e.what()}
+            };
+            res.set_content(errorResponse.dump(), "application/json");
+
+        } catch (const json::exception& e) {
+            res.status = 400;
+            json errorResponse = {
+                {"error", std::string("Invalid JSON: ") + e.what()}
+            };
+            res.set_content(errorResponse.dump(), "application/json");
+
+        } catch (const std::exception& e) {
+            res.status = 500;
+            json errorResponse = {
+                {"error", e.what()}
+            };
+            res.set_content(errorResponse.dump(), "application/json");
+        }
     });
 
     // OPTIONS handler for CORS preflight
