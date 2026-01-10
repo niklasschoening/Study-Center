@@ -41,9 +41,9 @@ set(SOURCES
     src/main.cpp
     src/ipc_server.cpp
     src/file_scanner.cpp
+    src/vault_manager.cpp
     # Add more source files as we implement them
     # src/markdown_parser.cpp
-    # src/vault_manager.cpp
 )
 
 # Executable

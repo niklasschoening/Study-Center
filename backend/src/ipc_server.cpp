@@ -1,5 +1,6 @@
 #include "ipc_server.h"
 #include "file_scanner.h"
+#include "vault_manager.h"
 #include <httplib.h>
 #include <nlohmann/json.hpp>
 #include <iostream>
@@ -9,6 +10,7 @@ namespace studycenter {
 IPCServer::IPCServer(int port)
     : port_(port)
     , server_(std::make_unique<httplib::Server>())
+    , vaultManager_(std::make_unique<VaultManager>())
     , running_(false)
 {
     setupRoutes();
@@ -94,6 +96,110 @@ void IPCServer::setupRoutes() {
             json errorResponse = {
                 {"error", e.what()}
             };
+            res.set_content(errorResponse.dump(), "application/json");
+        }
+    });
+
+    // Vault Management Endpoints
+
+    // List all vaults
+    server_->Get("/api/vaults/list", [this](const httplib::Request& req, httplib::Response& res) {
+        using json = nlohmann::json;
+        (void)req;
+
+        addCorsHeaders(res);
+
+        try {
+            auto vaults = vaultManager_->listVaults();
+
+            json vaultsJson = json::array();
+            for (const auto& vault : vaults) {
+                vaultsJson.push_back({
+                    {"id", vault.id},
+                    {"name", vault.name},
+                    {"path", vault.path.string()},
+                    {"created", vault.created}
+                });
+            }
+
+            res.set_content(vaultsJson.dump(), "application/json");
+
+        } catch (const std::exception& e) {
+            res.status = 500;
+            json errorResponse = {{"error", e.what()}};
+            res.set_content(errorResponse.dump(), "application/json");
+        }
+    });
+
+    // Add a new vault
+    server_->Post("/api/vaults/add", [this](const httplib::Request& req, httplib::Response& res) {
+        using json = nlohmann::json;
+
+        addCorsHeaders(res);
+
+        try {
+            auto requestBody = json::parse(req.body);
+
+            if (!requestBody.contains("name") || !requestBody.contains("path")) {
+                res.status = 400;
+                res.set_content(R"({"error":"Missing 'name' or 'path' parameter"})", "application/json");
+                return;
+            }
+
+            std::string name = requestBody["name"];
+            std::string path = requestBody["path"];
+
+            auto vault = vaultManager_->addVault(name, path);
+
+            json response = {
+                {"id", vault.id},
+                {"name", vault.name},
+                {"path", vault.path.string()},
+                {"created", vault.created}
+            };
+
+            res.set_content(response.dump(), "application/json");
+
+        } catch (const std::invalid_argument& e) {
+            res.status = 400;
+            json errorResponse = {{"error", e.what()}};
+            res.set_content(errorResponse.dump(), "application/json");
+
+        } catch (const std::runtime_error& e) {
+            res.status = 409; // Conflict
+            json errorResponse = {{"error", e.what()}};
+            res.set_content(errorResponse.dump(), "application/json");
+
+        } catch (const std::exception& e) {
+            res.status = 500;
+            json errorResponse = {{"error", e.what()}};
+            res.set_content(errorResponse.dump(), "application/json");
+        }
+    });
+
+    // Remove a vault
+    server_->Delete(R"(/api/vaults/remove/([^/]+))", [this](const httplib::Request& req, httplib::Response& res) {
+        using json = nlohmann::json;
+
+        addCorsHeaders(res);
+
+        try {
+            std::string id = req.matches[1];
+
+            bool removed = vaultManager_->removeVault(id);
+
+            if (removed) {
+                json response = {{"success", true}};
+                res.set_content(response.dump(), "application/json");
+            } else {
+                res.status = 404;
+                json errorResponse = {{"error", "Vault not found"}};
+                res.set_content(errorResponse.dump(), "application/json");
+            }
+
+        } catch (const std::exception& e) {
+            res.status = 500;
+            json errorResponse = {{"error", e.what()}};
             res.set_content(errorResponse.dump(), "application/json");
         }
     });

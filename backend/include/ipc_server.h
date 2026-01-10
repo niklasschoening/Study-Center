@@ -4,7 +4,7 @@
 #include <functional>
 #include <memory>
 
-// Forward declaration to avoid including httplib in header
+// Forward declarations
 namespace httplib {
     class Server;
     struct Request;
@@ -12,6 +12,8 @@ namespace httplib {
 }
 
 namespace studycenter {
+
+class VaultManager;
 
 /**
  * @brief IPC Server using HTTP for communication with Electron frontend
@@ -76,6 +78,7 @@ private:
 
     int port_;
     std::unique_ptr<httplib::Server> server_;
+    std::unique_ptr<VaultManager> vaultManager_;
     bool running_;
 };
 
