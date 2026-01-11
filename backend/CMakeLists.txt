@@ -44,6 +44,7 @@ set(SOURCES
     src/vault_manager.cpp
     src/markdown_parser.cpp
     src/content_block_extractor.cpp
+    src/formula_collection_generator.cpp
     # Add more source files as we implement them
 )
 
