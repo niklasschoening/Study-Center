@@ -56,6 +56,7 @@ set(SOURCES
     src/summary_generator.cpp
     src/google_auth_manager.cpp
     src/google_calendar_service.cpp
+    src/google_tasks_service.cpp
     # Add more source files as we implement them
 )
 
