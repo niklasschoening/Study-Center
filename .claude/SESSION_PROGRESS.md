@@ -1,11 +1,11 @@
 # Study-Center - Session Progress
 
 **Letzte Aktualisierung:** 2026-01-11
-**Status:** Phase 3 - Step 13 abgeschlossen
+**Status:** Phase 4 - Step 15 abgeschlossen
 
 ---
 
-## 🎉 Abgeschlossene Steps (13/28 = 46%)
+## 🎉 Abgeschlossene Steps (15/28 = 54%)
 
 ### ✅ Phase 1: Foundation & Project Setup (COMPLETE!)
 - **Step 1: Project Structure** ✓
@@ -118,19 +118,41 @@
   - Obsidian backlinks
   - POST /api/generate-summaries endpoint
 
+### ✅ Phase 4: Google Integration (In Progress)
+- **Step 14: Google OAuth Setup** ✓
+  - GoogleAuthManager Klasse
+  - Token storage in ~/.studycenter/google_tokens.json
+  - Token expiry checking (60s buffer)
+  - Cross-platform home directory detection
+  - 4 OAuth Endpoints:
+    - POST /api/auth/google/save-tokens
+    - GET /api/auth/google/status
+    - GET /api/auth/google/token
+    - POST /api/auth/google/logout
+
+- **Step 15: Google Calendar Integration** ✓
+  - GoogleCalendarService Klasse
+  - HTTPS support via OpenSSL + cpp-httplib
+  - Upload events to Google Calendar API v3
+  - DateTime formatting (ISO 8601)
+  - Duration calculation, timezone support
+  - 3 Calendar Endpoints:
+    - POST /api/google/calendar/upload-event
+    - POST /api/google/calendar/upload-events
+    - POST /api/google/calendar/sync-vault
+
 ---
 
 ## 🔄 Nächste Steps
 
-### Step 14: Google OAuth Setup
-**Ziel:** Google Cloud Projekt für Calendar & Tasks API
+### Step 16: Google Tasks Integration
+**Ziel:** Tasks zu Google Tasks API syncen
 
 **Was zu tun ist:**
-- Google Cloud Project erstellen
-- OAuth 2.0 Credentials (Desktop App)
-- Scopes: calendar.events, tasks
-- Token Storage implementieren
-- OAuth Flow testen
+- GoogleTasksService Klasse
+- Upload Tasks mit Due Dates
+- Status Sync (completed)
+- POST /api/google/tasks/upload-task endpoint
 
 ---
 
