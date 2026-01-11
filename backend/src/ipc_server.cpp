@@ -4,6 +4,7 @@
 #include "markdown_parser.h"
 #include "content_block_extractor.h"
 #include "formula_collection_generator.h"
+#include "task_extractor.h"
 #include <httplib.h>
 #include <nlohmann/json.hpp>
 #include <iostream>
@@ -367,6 +368,62 @@ void IPCServer::setupRoutes() {
 
                 res.set_content(response.dump(), "application/json");
             }
+
+        } catch (const std::runtime_error& e) {
+            res.status = 400;
+            json errorResponse = {{"error", e.what()}};
+            res.set_content(errorResponse.dump(), "application/json");
+
+        } catch (const std::exception& e) {
+            res.status = 500;
+            json errorResponse = {{"error", e.what()}};
+            res.set_content(errorResponse.dump(), "application/json");
+        }
+    });
+
+    // Extract tasks from vault
+    server_->Post("/api/extract-tasks", [this](const httplib::Request& req, httplib::Response& res) {
+        using json = nlohmann::json;
+
+        addCorsHeaders(res);
+
+        try {
+            auto requestBody = json::parse(req.body);
+
+            if (!requestBody.contains("vaultPath")) {
+                res.status = 400;
+                res.set_content(R"({"error":"Missing 'vaultPath' parameter"})", "application/json");
+                return;
+            }
+
+            std::string vaultPath = requestBody["vaultPath"];
+            TaskExtractor extractor;
+
+            // Extract all tasks from vault
+            auto tasks = extractor.extractFromVault(vaultPath);
+
+            // Convert to JSON
+            json tasksJson = json::array();
+            for (const auto& task : tasks) {
+                tasksJson.push_back({
+                    {"id", task.id},
+                    {"title", task.title},
+                    {"description", task.description},
+                    {"category", task.category},
+                    {"dueDate", task.dueDate},
+                    {"completed", task.completed},
+                    {"sourceFile", task.sourceFile},
+                    {"lineNumber", task.lineNumber}
+                });
+            }
+
+            json response = {
+                {"success", true},
+                {"count", tasks.size()},
+                {"tasks", tasksJson}
+            };
+
+            res.set_content(response.dump(), "application/json");
 
         } catch (const std::runtime_error& e) {
             res.status = 400;
