@@ -31,7 +31,11 @@ include_directories(${CMAKE_SOURCE_DIR}/include)
 include_directories(${CMAKE_SOURCE_DIR}/external/json/include)
 include_directories(${CMAKE_SOURCE_DIR}/external/httplib)
 
+# Enable OpenSSL support for cpp-httplib
+add_compile_definitions(CPPHTTPLIB_OPENSSL_SUPPORT)
+
 # Find System Dependencies
+find_package(OpenSSL REQUIRED)
 # Note: These will be added as we progress
 # find_package(CURL REQUIRED)
 # find_package(SQLite3 REQUIRED)
@@ -51,6 +55,7 @@ set(SOURCES
     src/sse_manager.cpp
     src/summary_generator.cpp
     src/google_auth_manager.cpp
+    src/google_calendar_service.cpp
     # Add more source files as we implement them
 )
 
@@ -58,10 +63,12 @@ set(SOURCES
 add_executable(StudyCenterBackend ${SOURCES})
 
 # Link Libraries
-# target_link_libraries(StudyCenterBackend
-#     CURL::libcurl
-#     SQLite::SQLite3
-# )
+target_link_libraries(StudyCenterBackend
+    OpenSSL::SSL
+    OpenSSL::Crypto
+    # CURL::libcurl
+    # SQLite::SQLite3
+)
 
 # Output Directory
 set_target_properties(StudyCenterBackend PROPERTIES

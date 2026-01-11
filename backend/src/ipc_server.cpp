@@ -10,6 +10,7 @@
 #include "sse_manager.h"
 #include "summary_generator.h"
 #include "google_auth_manager.h"
+#include "google_calendar_service.h"
 #include <httplib.h>
 #include <nlohmann/json.hpp>
 #include <iostream>
@@ -892,6 +893,212 @@ void IPCServer::setupRoutes() {
             json response = {
                 {"success", true},
                 {"message", "Logged out successfully"}
+            };
+            res.set_content(response.dump(), "application/json");
+
+        } catch (const std::exception& e) {
+            res.status = 500;
+            json errorResponse = {{"error", e.what()}};
+            res.set_content(errorResponse.dump(), "application/json");
+        }
+    });
+
+    // ==================== Google Calendar Endpoints ====================
+
+    // Upload event to Google Calendar
+    server_->Post("/api/google/calendar/upload-event", [this](const httplib::Request& req, httplib::Response& res) {
+        using json = nlohmann::json;
+
+        addCorsHeaders(res);
+
+        try {
+            auto requestBody = json::parse(req.body);
+
+            // Get access token
+            auto accessToken = googleAuthManager_->getAccessToken();
+            if (!accessToken.has_value()) {
+                res.status = 401;
+                res.set_content(R"({"error":"Not authenticated. Please login with Google first."})", "application/json");
+                return;
+            }
+
+            // Validate event data
+            if (!requestBody.contains("id")) {
+                res.status = 400;
+                res.set_content(R"({"error":"Missing event ID"})", "application/json");
+                return;
+            }
+
+            // Convert JSON to Event
+            Event event;
+            event.id = requestBody["id"];
+            event.title = requestBody.value("title", "");
+            event.description = requestBody.value("description", "");
+            event.category = requestBody.value("category", "");
+            event.dateTime = requestBody.value("dateTime", "");
+            event.endTime = requestBody.value("endTime", "");
+            event.durationMinutes = requestBody.value("durationMinutes", 0);
+            event.location = requestBody.value("location", "");
+            event.sourceFile = requestBody.value("sourceFile", "");
+            event.lineNumber = requestBody.value("lineNumber", 0);
+
+            // Create calendar service
+            GoogleCalendarService calendarService(accessToken.value());
+
+            // Set timezone if provided
+            if (requestBody.contains("timezone")) {
+                calendarService.setTimezone(requestBody["timezone"]);
+            }
+
+            // Upload event
+            auto eventId = calendarService.uploadEvent(event);
+
+            if (eventId.has_value()) {
+                json response = {
+                    {"success", true},
+                    {"googleEventId", eventId.value()},
+                    {"message", "Event uploaded successfully"}
+                };
+                res.set_content(response.dump(), "application/json");
+            } else {
+                res.status = 500;
+                json errorResponse = {{"error", "Failed to upload event to Google Calendar"}};
+                res.set_content(errorResponse.dump(), "application/json");
+            }
+
+        } catch (const std::exception& e) {
+            res.status = 500;
+            json errorResponse = {{"error", e.what()}};
+            res.set_content(errorResponse.dump(), "application/json");
+        }
+    });
+
+    // Upload multiple events to Google Calendar
+    server_->Post("/api/google/calendar/upload-events", [this](const httplib::Request& req, httplib::Response& res) {
+        using json = nlohmann::json;
+
+        addCorsHeaders(res);
+
+        try {
+            auto requestBody = json::parse(req.body);
+
+            // Get access token
+            auto accessToken = googleAuthManager_->getAccessToken();
+            if (!accessToken.has_value()) {
+                res.status = 401;
+                res.set_content(R"({"error":"Not authenticated. Please login with Google first."})", "application/json");
+                return;
+            }
+
+            // Validate events array
+            if (!requestBody.contains("events") || !requestBody["events"].is_array()) {
+                res.status = 400;
+                res.set_content(R"({"error":"Missing or invalid 'events' array"})", "application/json");
+                return;
+            }
+
+            // Convert JSON array to vector of Events
+            std::vector<Event> events;
+            for (const auto& eventJson : requestBody["events"]) {
+                Event event;
+                event.id = eventJson.value("id", "");
+                event.title = eventJson.value("title", "");
+                event.description = eventJson.value("description", "");
+                event.category = eventJson.value("category", "");
+                event.dateTime = eventJson.value("dateTime", "");
+                event.endTime = eventJson.value("endTime", "");
+                event.durationMinutes = eventJson.value("durationMinutes", 0);
+                event.location = eventJson.value("location", "");
+                event.sourceFile = eventJson.value("sourceFile", "");
+                event.lineNumber = eventJson.value("lineNumber", 0);
+                events.push_back(event);
+            }
+
+            // Create calendar service
+            GoogleCalendarService calendarService(accessToken.value());
+
+            // Set timezone if provided
+            if (requestBody.contains("timezone")) {
+                calendarService.setTimezone(requestBody["timezone"]);
+            }
+
+            // Upload events
+            int successCount = calendarService.uploadEvents(events);
+
+            json response = {
+                {"success", true},
+                {"total", events.size()},
+                {"uploaded", successCount},
+                {"failed", events.size() - successCount}
+            };
+            res.set_content(response.dump(), "application/json");
+
+        } catch (const std::exception& e) {
+            res.status = 500;
+            json errorResponse = {{"error", e.what()}};
+            res.set_content(errorResponse.dump(), "application/json");
+        }
+    });
+
+    // Sync vault events to Google Calendar
+    server_->Post("/api/google/calendar/sync-vault", [this](const httplib::Request& req, httplib::Response& res) {
+        using json = nlohmann::json;
+
+        addCorsHeaders(res);
+
+        try {
+            auto requestBody = json::parse(req.body);
+
+            // Get access token
+            auto accessToken = googleAuthManager_->getAccessToken();
+            if (!accessToken.has_value()) {
+                res.status = 401;
+                res.set_content(R"({"error":"Not authenticated. Please login with Google first."})", "application/json");
+                return;
+            }
+
+            // Validate vault path
+            if (!requestBody.contains("vaultPath")) {
+                res.status = 400;
+                res.set_content(R"({"error":"Missing 'vaultPath' parameter"})", "application/json");
+                return;
+            }
+
+            std::string vaultPath = requestBody["vaultPath"];
+
+            // Extract events from vault
+            EventExtractor extractor;
+            auto events = extractor.extractFromVault(vaultPath);
+
+            std::cout << "[GoogleCalendar] Found " << events.size() << " events in vault" << std::endl;
+
+            if (events.empty()) {
+                json response = {
+                    {"success", true},
+                    {"total", 0},
+                    {"uploaded", 0},
+                    {"message", "No events found in vault"}
+                };
+                res.set_content(response.dump(), "application/json");
+                return;
+            }
+
+            // Create calendar service
+            GoogleCalendarService calendarService(accessToken.value());
+
+            // Set timezone if provided
+            if (requestBody.contains("timezone")) {
+                calendarService.setTimezone(requestBody["timezone"]);
+            }
+
+            // Upload all events
+            int successCount = calendarService.uploadEvents(events);
+
+            json response = {
+                {"success", true},
+                {"total", events.size()},
+                {"uploaded", successCount},
+                {"failed", events.size() - successCount}
             };
             res.set_content(response.dump(), "application/json");
 
