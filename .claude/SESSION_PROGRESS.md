@@ -1,11 +1,11 @@
 # Study-Center - Session Progress
 
 **Letzte Aktualisierung:** 2026-01-11
-**Status:** Phase 4 - Step 17 in Bearbeitung
+**Status:** Phase 4 - Step 17 abgeschlossen
 
 ---
 
-## 🎉 Abgeschlossene Steps (16/28 = 57%)
+## 🎉 Abgeschlossene Steps (17/28 = 61%)
 
 ### ✅ Phase 1: Foundation & Project Setup (COMPLETE!)
 - **Step 1: Project Structure** ✓
@@ -154,23 +154,31 @@
     - POST /api/google/tasks/update-status
     - DELETE /api/google/tasks/delete
 
+- **Step 17: Sync Manager & State Tracking** ✓
+  - SyncStateManager Klasse
+  - JSON persistence (~/.studycenter/sync_state.json)
+  - SHA-256 content hashing for change detection
+  - Bidirectional mapping: local ID ↔ remote ID
+  - Thread-safe with mutexes
+  - 4 Sync Endpoints:
+    - POST /api/sync/tasks (smart sync with deduplication)
+    - POST /api/sync/events (smart sync with deduplication)
+    - GET /api/sync/status (statistics)
+    - POST /api/sync/clear (reset state)
+
 ---
 
 ## 🔄 Nächste Steps
 
-### Step 17: Sync Manager & State Tracking
-**Ziel:** Bidirektionale Synchronisation zwischen lokalen Markdown-Dateien und Google Services
+### Step 18: Frontend UI - Vault Management
+**Ziel:** React UI für Vault-Verwaltung
 
 **Was zu tun ist:**
-- SyncStateManager Klasse
-- Sync state persistence (~/.studycenter/sync_state.json)
-- Track synced items (task ID → Google Task ID mapping)
-- Track synced events (event ID → Google Calendar event ID mapping)
-- Detect changes (local vs remote)
-- Conflict resolution strategy
-- POST /api/sync/tasks endpoint
-- POST /api/sync/events endpoint
-- GET /api/sync/status endpoint
+- VaultList Component
+- VaultAdd Component
+- VaultCard Component
+- Integrate BackendService
+- Display vault statistics
 
 ---
 
@@ -182,7 +190,7 @@
 - `backend/src/`: main.cpp, ipc_server.cpp, file_scanner.cpp, vault_manager.cpp, markdown_parser.cpp, content_block_extractor.cpp, formula_collection_generator.cpp, summary_generator.cpp, task_extractor.cpp, event_extractor.cpp, file_watcher.cpp, sse_manager.cpp
 - `backend/external/`: httplib/, json/, efsw/
 
-**API Endpoints (15 total):**
+**API Endpoints (29 total):**
 - GET  /health
 - GET  /api/ping
 - POST /api/scan-vault (body: {path})
@@ -199,6 +207,20 @@
 - POST /api/watch/stop
 - GET  /api/watch/status
 - GET  /api/events (SSE stream)
+- POST /api/auth/google/save-tokens
+- GET  /api/auth/google/status
+- GET  /api/auth/google/token
+- POST /api/auth/google/logout
+- POST /api/google/calendar/upload-event
+- POST /api/google/calendar/upload-events
+- POST /api/google/calendar/sync-vault
+- POST /api/google/tasks/upload-task
+- POST /api/google/tasks/upload-tasks
+- POST /api/google/tasks/sync-vault
+- POST /api/sync/tasks
+- POST /api/sync/events
+- GET  /api/sync/status
+- POST /api/sync/clear
 
 **Dependencies:**
 - cpp-httplib (header-only)
