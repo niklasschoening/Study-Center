@@ -12,6 +12,7 @@
 #include "google_auth_manager.h"
 #include "google_calendar_service.h"
 #include "google_tasks_service.h"
+#include "sync_state_manager.h"
 #include <httplib.h>
 #include <nlohmann/json.hpp>
 #include <iostream>
@@ -24,6 +25,7 @@ IPCServer::IPCServer(int port)
     , vaultManager_(std::make_unique<VaultManager>())
     , sseManager_(std::make_unique<SSEManager>())
     , googleAuthManager_(std::make_unique<GoogleAuthManager>())
+    , syncStateManager_(std::make_unique<SyncStateManager>())
     , running_(false)
 {
     setupRoutes();
@@ -1296,6 +1298,248 @@ void IPCServer::setupRoutes() {
                 {"total", tasks.size()},
                 {"uploaded", successCount},
                 {"failed", tasks.size() - successCount}
+            };
+            res.set_content(response.dump(), "application/json");
+
+        } catch (const std::exception& e) {
+            res.status = 500;
+            json errorResponse = {{"error", e.what()}};
+            res.set_content(errorResponse.dump(), "application/json");
+        }
+    });
+
+    // ========== Sync Endpoints ==========
+
+    // POST /api/sync/tasks - Sync local tasks with Google Tasks
+    server_->Post("/api/sync/tasks", [this](const httplib::Request& req, httplib::Response& res) {
+        using json = nlohmann::json;
+        addCorsHeaders(res);
+
+        try {
+            // Check authentication
+            auto accessToken = googleAuthManager_->getAccessToken();
+            if (!accessToken.has_value()) {
+                res.status = 401;
+                json errorResponse = {{"error", "Not authenticated with Google"}};
+                res.set_content(errorResponse.dump(), "application/json");
+                return;
+            }
+
+            // Parse request body
+            json requestBody = json::parse(req.body);
+            std::string vaultPath = requestBody.value("vaultPath", "");
+
+            if (vaultPath.empty()) {
+                res.status = 400;
+                json errorResponse = {{"error", "vaultPath is required"}};
+                res.set_content(errorResponse.dump(), "application/json");
+                return;
+            }
+
+            std::string listId = requestBody.value("listId", "@default");
+
+            // Extract tasks from vault
+            TaskExtractor extractor;
+            auto tasks = extractor.extractFromVault(vaultPath);
+
+            GoogleTasksService tasksService(accessToken.value());
+
+            int uploaded = 0;
+            int updated = 0;
+            int skipped = 0;
+
+            for (const auto& task : tasks) {
+                // Compute content hash
+                std::string content = task.title + task.description + task.dueDate + std::to_string(task.completed);
+                std::string contentHash = computeContentHash(content);
+
+                // Check sync state
+                auto syncEntry = syncStateManager_->getEntry(task.id);
+
+                if (!syncEntry.has_value()) {
+                    // New task - upload
+                    auto remoteId = tasksService.uploadTask(task, listId);
+                    if (remoteId.has_value()) {
+                        SyncStateEntry entry;
+                        entry.localId = task.id;
+                        entry.remoteId = remoteId.value();
+                        entry.itemType = "task";
+                        entry.lastSyncedHash = contentHash;
+                        entry.lastSyncTimestamp = std::chrono::system_clock::to_time_t(std::chrono::system_clock::now());
+                        entry.isPendingUpload = false;
+                        entry.isPendingDelete = false;
+                        syncStateManager_->upsertEntry(entry);
+                        uploaded++;
+                    }
+                } else if (syncStateManager_->hasChanged(task.id, contentHash)) {
+                    // Task changed - update
+                    auto remoteId = tasksService.uploadTask(task, listId);
+                    if (remoteId.has_value()) {
+                        SyncStateEntry entry = syncEntry.value();
+                        entry.lastSyncedHash = contentHash;
+                        entry.lastSyncTimestamp = std::chrono::system_clock::to_time_t(std::chrono::system_clock::now());
+                        entry.isPendingUpload = false;
+                        syncStateManager_->upsertEntry(entry);
+                        updated++;
+                    }
+                } else {
+                    // No changes - skip
+                    skipped++;
+                }
+            }
+
+            json response = {
+                {"success", true},
+                {"uploaded", uploaded},
+                {"updated", updated},
+                {"skipped", skipped},
+                {"total", tasks.size()}
+            };
+            res.set_content(response.dump(), "application/json");
+
+        } catch (const std::exception& e) {
+            res.status = 500;
+            json errorResponse = {{"error", e.what()}};
+            res.set_content(errorResponse.dump(), "application/json");
+        }
+    });
+
+    // POST /api/sync/events - Sync local events with Google Calendar
+    server_->Post("/api/sync/events", [this](const httplib::Request& req, httplib::Response& res) {
+        using json = nlohmann::json;
+        addCorsHeaders(res);
+
+        try {
+            // Check authentication
+            auto accessToken = googleAuthManager_->getAccessToken();
+            if (!accessToken.has_value()) {
+                res.status = 401;
+                json errorResponse = {{"error", "Not authenticated with Google"}};
+                res.set_content(errorResponse.dump(), "application/json");
+                return;
+            }
+
+            // Parse request body
+            json requestBody = json::parse(req.body);
+            std::string vaultPath = requestBody.value("vaultPath", "");
+
+            if (vaultPath.empty()) {
+                res.status = 400;
+                json errorResponse = {{"error", "vaultPath is required"}};
+                res.set_content(errorResponse.dump(), "application/json");
+                return;
+            }
+
+            std::string calendarId = requestBody.value("calendarId", "primary");
+
+            // Extract events from vault
+            EventExtractor extractor;
+            auto events = extractor.extractFromVault(vaultPath);
+
+            GoogleCalendarService calendarService(accessToken.value());
+
+            int uploaded = 0;
+            int updated = 0;
+            int skipped = 0;
+
+            for (const auto& event : events) {
+                // Compute content hash
+                std::string content = event.title + event.dateTime + event.location + std::to_string(event.durationMinutes);
+                std::string contentHash = computeContentHash(content);
+
+                // Check sync state
+                auto syncEntry = syncStateManager_->getEntry(event.id);
+
+                if (!syncEntry.has_value()) {
+                    // New event - upload
+                    auto remoteId = calendarService.uploadEvent(event, calendarId);
+                    if (remoteId.has_value()) {
+                        SyncStateEntry entry;
+                        entry.localId = event.id;
+                        entry.remoteId = remoteId.value();
+                        entry.itemType = "event";
+                        entry.lastSyncedHash = contentHash;
+                        entry.lastSyncTimestamp = std::chrono::system_clock::to_time_t(std::chrono::system_clock::now());
+                        entry.isPendingUpload = false;
+                        entry.isPendingDelete = false;
+                        syncStateManager_->upsertEntry(entry);
+                        uploaded++;
+                    }
+                } else if (syncStateManager_->hasChanged(event.id, contentHash)) {
+                    // Event changed - update
+                    auto remoteId = calendarService.uploadEvent(event, calendarId);
+                    if (remoteId.has_value()) {
+                        SyncStateEntry entry = syncEntry.value();
+                        entry.lastSyncedHash = contentHash;
+                        entry.lastSyncTimestamp = std::chrono::system_clock::to_time_t(std::chrono::system_clock::now());
+                        entry.isPendingUpload = false;
+                        syncStateManager_->upsertEntry(entry);
+                        updated++;
+                    }
+                } else {
+                    // No changes - skip
+                    skipped++;
+                }
+            }
+
+            json response = {
+                {"success", true},
+                {"uploaded", uploaded},
+                {"updated", updated},
+                {"skipped", skipped},
+                {"total", events.size()}
+            };
+            res.set_content(response.dump(), "application/json");
+
+        } catch (const std::exception& e) {
+            res.status = 500;
+            json errorResponse = {{"error", e.what()}};
+            res.set_content(errorResponse.dump(), "application/json");
+        }
+    });
+
+    // GET /api/sync/status - Get synchronization status
+    server_->Get("/api/sync/status", [this](const httplib::Request& req, httplib::Response& res) {
+        (void)req; // Suppress unused warning
+        using json = nlohmann::json;
+        addCorsHeaders(res);
+
+        try {
+            size_t totalSynced = syncStateManager_->size();
+            auto taskEntries = syncStateManager_->getEntriesByType("task");
+            auto eventEntries = syncStateManager_->getEntriesByType("event");
+            auto pendingUploads = syncStateManager_->getPendingUploads();
+            auto pendingDeletes = syncStateManager_->getPendingDeletes();
+
+            json response = {
+                {"success", true},
+                {"totalSynced", totalSynced},
+                {"tasks", taskEntries.size()},
+                {"events", eventEntries.size()},
+                {"pendingUploads", pendingUploads.size()},
+                {"pendingDeletes", pendingDeletes.size()}
+            };
+            res.set_content(response.dump(), "application/json");
+
+        } catch (const std::exception& e) {
+            res.status = 500;
+            json errorResponse = {{"error", e.what()}};
+            res.set_content(errorResponse.dump(), "application/json");
+        }
+    });
+
+    // POST /api/sync/clear - Clear all sync state
+    server_->Post("/api/sync/clear", [this](const httplib::Request& req, httplib::Response& res) {
+        (void)req; // Suppress unused warning
+        using json = nlohmann::json;
+        addCorsHeaders(res);
+
+        try {
+            syncStateManager_->clear();
+
+            json response = {
+                {"success", true},
+                {"message", "Sync state cleared"}
             };
             res.set_content(response.dump(), "application/json");
 
