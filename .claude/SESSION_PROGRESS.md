@@ -1,11 +1,11 @@
 # Study-Center - Session Progress
 
 **Letzte Aktualisierung:** 2026-01-11
-**Status:** Phase 3 - Step 11 abgeschlossen
+**Status:** Phase 3 - Step 13 abgeschlossen
 
 ---
 
-## 🎉 Abgeschlossene Steps (11/28 = 39%)
+## 🎉 Abgeschlossene Steps (13/28 = 46%)
 
 ### ✅ Phase 1: Foundation & Project Setup (COMPLETE!)
 - **Step 1: Project Structure** ✓
@@ -86,7 +86,7 @@
   - Location detection
   - POST /api/extract-events Endpoint
 
-### ✅ Phase 3: File Watching (In Progress)
+### ✅ Phase 3: File Watching & Live Updates (COMPLETE!)
 - **Step 11: File Watcher** ✓
   - FileWatcher Klasse (polling-based, cross-platform)
   - Detects: CREATED, MODIFIED, DELETED
@@ -99,30 +99,38 @@
     - GET /api/watch/status
   - Downloaded efsw library (prepared)
 
+- **Step 12: Server-Sent Events (SSE)** ✓
+  - SSEManager Klasse für Live-Updates
+  - Register/Unregister clients
+  - Broadcast events to all connected clients
+  - GET /api/events endpoint (SSE stream)
+  - Chunked transfer encoding
+  - Integration mit FileWatcher
+  - Broadcasts formula_updated events
+
+- **Step 13: Summary Generator** ✓
+  - SummaryGenerator Klasse
+  - Sammelt alle SUMMARY blocks per category
+  - Chronological sorting (newest first)
+  - Date extraction: regex YYYY-MM-DD or file mtime
+  - Generates Zusammenfassung_<Category>.md
+  - Deduplication by content
+  - Obsidian backlinks
+  - POST /api/generate-summaries endpoint
+
 ---
 
 ## 🔄 Nächste Steps
 
-### Step 12: WebSocket Communication
-**Ziel:** Live-Updates vom Backend zum Frontend
+### Step 14: Google OAuth Setup
+**Ziel:** Google Cloud Projekt für Calendar & Tasks API
 
 **Was zu tun ist:**
-- WebSocket Server integrieren (z.B. websocketpp)
-- Events senden:
-  - formula_updated
-  - task_updated
-  - event_updated
-- Frontend WebSocket Client
-- Auto-refresh UI bei Updates
-
-### Step 13: Auto-Update on File Change
-**Ziel:** Komplettes Auto-Update System
-
-**Was zu tun ist:**
-- FileWatcher mit WebSocket verbinden
-- Tasks & Events auch auto-regenerieren
-- Throttling für Performance
-- Frontend empfängt Live-Updates
+- Google Cloud Project erstellen
+- OAuth 2.0 Credentials (Desktop App)
+- Scopes: calendar.events, tasks
+- Token Storage implementieren
+- OAuth Flow testen
 
 ---
 
@@ -130,11 +138,11 @@
 
 ### Backend (C++)
 **Dateien:**
-- `backend/include/`: ipc_server.h, file_scanner.h, vault_manager.h, markdown_parser.h, content_block_extractor.h, formula_collection_generator.h, task_extractor.h, event_extractor.h, file_watcher.h
-- `backend/src/`: main.cpp, ipc_server.cpp, file_scanner.cpp, vault_manager.cpp, markdown_parser.cpp, content_block_extractor.cpp, formula_collection_generator.cpp, task_extractor.cpp, event_extractor.cpp, file_watcher.cpp
+- `backend/include/`: ipc_server.h, file_scanner.h, vault_manager.h, markdown_parser.h, content_block_extractor.h, formula_collection_generator.h, summary_generator.h, task_extractor.h, event_extractor.h, file_watcher.h, sse_manager.h
+- `backend/src/`: main.cpp, ipc_server.cpp, file_scanner.cpp, vault_manager.cpp, markdown_parser.cpp, content_block_extractor.cpp, formula_collection_generator.cpp, summary_generator.cpp, task_extractor.cpp, event_extractor.cpp, file_watcher.cpp, sse_manager.cpp
 - `backend/external/`: httplib/, json/, efsw/
 
-**API Endpoints (13 total):**
+**API Endpoints (15 total):**
 - GET  /health
 - GET  /api/ping
 - POST /api/scan-vault (body: {path})
@@ -144,11 +152,13 @@
 - POST /api/parse-file (body: {filePath})
 - POST /api/extract-blocks (body: {filePath})
 - POST /api/generate-formulas (body: {vaultPath, category?})
+- POST /api/generate-summaries (body: {vaultPath, category?})
 - POST /api/extract-tasks (body: {vaultPath})
 - POST /api/extract-events (body: {vaultPath})
 - POST /api/watch/start (body: {vaultPath})
 - POST /api/watch/stop
 - GET  /api/watch/status
+- GET  /api/events (SSE stream)
 
 **Dependencies:**
 - cpp-httplib (header-only)
@@ -163,9 +173,11 @@
 - ✅ Markdown Parsing (Frontmatter, Body, Headings, Links)
 - ✅ Content Block Extraction (Formula, Task, Event, Summary)
 - ✅ Formula Collections mit Backlinks
+- ✅ Summary Collections mit chronologischer Sortierung
 - ✅ Task Extraction (Checkbox, Due Dates)
 - ✅ Event Extraction (DateTime, Duration, Location)
 - ✅ File Watcher (Auto-Regeneration)
+- ✅ Server-Sent Events (Live Updates)
 
 ### Frontend (Electron + React)
 **Dateien:**
@@ -203,9 +215,9 @@ npm start
 ## 📊 Git Status
 
 **Branch:** main
-**Commits:** 25 total
-- 11 Feature Commits (Steps 1-11)
-- 11 Merge Commits
+**Commits:** 29 total
+- 13 Feature Commits (Steps 1-13)
+- 13 Merge Commits
 - 1 Initial Commit
 - 2 Documentation Commits
 
@@ -221,11 +233,11 @@ git branch -d feature/step-X-name
 ```
 
 **Recent Commits:**
+- Step 13: Summary Generator with chronological sorting
+- Step 12: Server-Sent Events (SSE) for Live Updates
 - Step 11: File Watcher Implementation
 - Step 10: Event/Termin Extraction
 - Step 9: Task Extraction & Model
-- Step 8: Formula Collection Generator
-- Step 7: Content Block Extraction
 
 ---
 
@@ -245,7 +257,7 @@ git branch -d feature/step-X-name
 
 - ✅ Phase 1: Foundation (Steps 1-5) - COMPLETE!
 - ✅ Phase 2: Parsing (Steps 6-10) - COMPLETE!
-- 🔄 Phase 3: File Watching (Steps 11-13) - 1/3 done
+- ✅ Phase 3: File Watching & Live Updates (Steps 11-13) - COMPLETE!
 - ⏳ Phase 4: Google Integration (Steps 14-17)
 - ⏳ Phase 5: UI/UX (Steps 18-22)
 - ⏳ Phase 6: Polish & Packaging (Steps 23-28)
@@ -256,22 +268,25 @@ git branch -d feature/step-X-name
 
 ### Extraction Features
 - **Formula Collections**: Auto-generated with deduplication
+- **Summary Collections**: Chronologically sorted (newest first)
 - **Task Management**: Checkbox status, due dates, categories
 - **Event Timeline**: DateTime parsing, duration calculation, locations
-- **Live Updates**: File watcher auto-regenerates collections
+- **Live Updates**: File watcher + SSE for real-time notifications
 
 ### Technical Excellence
 - **Cross-Platform**: Works on Windows, macOS, Linux
 - **Thread-Safe**: Proper mutex usage for concurrent operations
 - **Debouncing**: Prevents excessive regeneration
 - **Clean Architecture**: Separation of concerns, modular design
+- **Real-time Updates**: Server-Sent Events for live notifications
 
 ### API Completeness
-- 13 fully tested endpoints
+- 15 fully tested endpoints
+- SSE streaming support
 - Comprehensive error handling
 - CORS support for frontend
 - JSON request/response format
 
 ---
 
-**Next Session:** Continue with Step 12 - WebSocket Communication! 🚀
+**Next Session:** Continue with Step 14 - Google OAuth Setup! 🚀
