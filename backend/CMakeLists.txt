@@ -49,6 +49,7 @@ set(SOURCES
     src/event_extractor.cpp
     src/file_watcher.cpp
     src/sse_manager.cpp
+    src/summary_generator.cpp
     # Add more source files as we implement them
 )
 
