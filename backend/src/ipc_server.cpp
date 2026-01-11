@@ -5,6 +5,7 @@
 #include "content_block_extractor.h"
 #include "formula_collection_generator.h"
 #include "task_extractor.h"
+#include "event_extractor.h"
 #include <httplib.h>
 #include <nlohmann/json.hpp>
 #include <iostream>
@@ -421,6 +422,64 @@ void IPCServer::setupRoutes() {
                 {"success", true},
                 {"count", tasks.size()},
                 {"tasks", tasksJson}
+            };
+
+            res.set_content(response.dump(), "application/json");
+
+        } catch (const std::runtime_error& e) {
+            res.status = 400;
+            json errorResponse = {{"error", e.what()}};
+            res.set_content(errorResponse.dump(), "application/json");
+
+        } catch (const std::exception& e) {
+            res.status = 500;
+            json errorResponse = {{"error", e.what()}};
+            res.set_content(errorResponse.dump(), "application/json");
+        }
+    });
+
+    // Extract events from vault
+    server_->Post("/api/extract-events", [this](const httplib::Request& req, httplib::Response& res) {
+        using json = nlohmann::json;
+
+        addCorsHeaders(res);
+
+        try {
+            auto requestBody = json::parse(req.body);
+
+            if (!requestBody.contains("vaultPath")) {
+                res.status = 400;
+                res.set_content(R"({"error":"Missing 'vaultPath' parameter"})", "application/json");
+                return;
+            }
+
+            std::string vaultPath = requestBody["vaultPath"];
+            EventExtractor extractor;
+
+            // Extract all events from vault
+            auto events = extractor.extractFromVault(vaultPath);
+
+            // Convert to JSON
+            json eventsJson = json::array();
+            for (const auto& event : events) {
+                eventsJson.push_back({
+                    {"id", event.id},
+                    {"title", event.title},
+                    {"description", event.description},
+                    {"category", event.category},
+                    {"dateTime", event.dateTime},
+                    {"endTime", event.endTime},
+                    {"durationMinutes", event.durationMinutes},
+                    {"location", event.location},
+                    {"sourceFile", event.sourceFile},
+                    {"lineNumber", event.lineNumber}
+                });
+            }
+
+            json response = {
+                {"success", true},
+                {"count", events.size()},
+                {"events", eventsJson}
             };
 
             res.set_content(response.dump(), "application/json");
