@@ -45,6 +45,7 @@ set(SOURCES
     src/markdown_parser.cpp
     src/content_block_extractor.cpp
     src/formula_collection_generator.cpp
+    src/task_extractor.cpp
     # Add more source files as we implement them
 )
 
