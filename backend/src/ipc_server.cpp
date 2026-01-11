@@ -8,6 +8,7 @@
 #include "event_extractor.h"
 #include "file_watcher.h"
 #include "sse_manager.h"
+#include "summary_generator.h"
 #include <httplib.h>
 #include <nlohmann/json.hpp>
 #include <iostream>
@@ -339,6 +340,69 @@ void IPCServer::setupRoutes() {
 
             std::string vaultPath = requestBody["vaultPath"];
             FormulaCollectionGenerator generator;
+
+            // Check if category is specified
+            if (requestBody.contains("category")) {
+                // Generate for specific category
+                std::string category = requestBody["category"];
+                auto outputPath = generator.generate(vaultPath, category);
+
+                json response = {
+                    {"success", true},
+                    {"category", category},
+                    {"outputPath", outputPath.string()}
+                };
+
+                res.set_content(response.dump(), "application/json");
+
+            } else {
+                // Generate for all categories
+                auto results = generator.generateAll(vaultPath);
+
+                // Convert map to JSON
+                json resultsJson = json::object();
+                for (const auto& [category, path] : results) {
+                    resultsJson[category] = path.string();
+                }
+
+                json response = {
+                    {"success", true},
+                    {"generated", results.size()},
+                    {"files", resultsJson}
+                };
+
+                res.set_content(response.dump(), "application/json");
+            }
+
+        } catch (const std::runtime_error& e) {
+            res.status = 400;
+            json errorResponse = {{"error", e.what()}};
+            res.set_content(errorResponse.dump(), "application/json");
+
+        } catch (const std::exception& e) {
+            res.status = 500;
+            json errorResponse = {{"error", e.what()}};
+            res.set_content(errorResponse.dump(), "application/json");
+        }
+    });
+
+    // Generate summary collections
+    server_->Post("/api/generate-summaries", [this](const httplib::Request& req, httplib::Response& res) {
+        using json = nlohmann::json;
+
+        addCorsHeaders(res);
+
+        try {
+            auto requestBody = json::parse(req.body);
+
+            if (!requestBody.contains("vaultPath")) {
+                res.status = 400;
+                res.set_content(R"({"error":"Missing 'vaultPath' parameter"})", "application/json");
+                return;
+            }
+
+            std::string vaultPath = requestBody["vaultPath"];
+            SummaryGenerator generator;
 
             // Check if category is specified
             if (requestBody.contains("category")) {
