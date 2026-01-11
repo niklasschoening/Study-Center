@@ -15,6 +15,7 @@ namespace studycenter {
 
 class VaultManager;
 class FileWatcher;
+class SSEManager;
 
 /**
  * @brief IPC Server using HTTP for communication with Electron frontend
@@ -81,6 +82,7 @@ private:
     std::unique_ptr<httplib::Server> server_;
     std::unique_ptr<VaultManager> vaultManager_;
     std::unique_ptr<FileWatcher> fileWatcher_;
+    std::unique_ptr<SSEManager> sseManager_;
     bool running_;
 };
 
