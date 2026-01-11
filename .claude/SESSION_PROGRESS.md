@@ -1,11 +1,11 @@
 # Study-Center - Session Progress
 
 **Letzte Aktualisierung:** 2026-01-11
-**Status:** Phase 4 - Step 15 abgeschlossen
+**Status:** Phase 4 - Step 17 in Bearbeitung
 
 ---
 
-## 🎉 Abgeschlossene Steps (15/28 = 54%)
+## 🎉 Abgeschlossene Steps (16/28 = 57%)
 
 ### ✅ Phase 1: Foundation & Project Setup (COMPLETE!)
 - **Step 1: Project Structure** ✓
@@ -141,18 +141,36 @@
     - POST /api/google/calendar/upload-events
     - POST /api/google/calendar/sync-vault
 
+- **Step 16: Google Tasks Integration** ✓
+  - GoogleTasksService Klasse
+  - Tasks API v1 integration
+  - RFC 3339 date formatting
+  - Status mapping: completed/needsAction
+  - PATCH method support for updates
+  - 5 Tasks Endpoints:
+    - POST /api/google/tasks/upload-task
+    - POST /api/google/tasks/upload-tasks
+    - POST /api/google/tasks/sync-vault
+    - POST /api/google/tasks/update-status
+    - DELETE /api/google/tasks/delete
+
 ---
 
 ## 🔄 Nächste Steps
 
-### Step 16: Google Tasks Integration
-**Ziel:** Tasks zu Google Tasks API syncen
+### Step 17: Sync Manager & State Tracking
+**Ziel:** Bidirektionale Synchronisation zwischen lokalen Markdown-Dateien und Google Services
 
 **Was zu tun ist:**
-- GoogleTasksService Klasse
-- Upload Tasks mit Due Dates
-- Status Sync (completed)
-- POST /api/google/tasks/upload-task endpoint
+- SyncStateManager Klasse
+- Sync state persistence (~/.studycenter/sync_state.json)
+- Track synced items (task ID → Google Task ID mapping)
+- Track synced events (event ID → Google Calendar event ID mapping)
+- Detect changes (local vs remote)
+- Conflict resolution strategy
+- POST /api/sync/tasks endpoint
+- POST /api/sync/events endpoint
+- GET /api/sync/status endpoint
 
 ---
 
