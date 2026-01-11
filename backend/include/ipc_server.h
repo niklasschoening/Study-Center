@@ -17,6 +17,7 @@ class VaultManager;
 class FileWatcher;
 class SSEManager;
 class GoogleAuthManager;
+class SyncStateManager;
 
 /**
  * @brief IPC Server using HTTP for communication with Electron frontend
@@ -85,6 +86,7 @@ private:
     std::unique_ptr<FileWatcher> fileWatcher_;
     std::unique_ptr<SSEManager> sseManager_;
     std::unique_ptr<GoogleAuthManager> googleAuthManager_;
+    std::unique_ptr<SyncStateManager> syncStateManager_;
     bool running_;
 };
 
