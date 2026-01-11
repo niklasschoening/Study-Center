@@ -11,6 +11,7 @@
 #include "summary_generator.h"
 #include "google_auth_manager.h"
 #include "google_calendar_service.h"
+#include "google_tasks_service.h"
 #include <httplib.h>
 #include <nlohmann/json.hpp>
 #include <iostream>
@@ -1099,6 +1100,202 @@ void IPCServer::setupRoutes() {
                 {"total", events.size()},
                 {"uploaded", successCount},
                 {"failed", events.size() - successCount}
+            };
+            res.set_content(response.dump(), "application/json");
+
+        } catch (const std::exception& e) {
+            res.status = 500;
+            json errorResponse = {{"error", e.what()}};
+            res.set_content(errorResponse.dump(), "application/json");
+        }
+    });
+
+    // ==================== Google Tasks Endpoints ====================
+
+    // Upload task to Google Tasks
+    server_->Post("/api/google/tasks/upload-task", [this](const httplib::Request& req, httplib::Response& res) {
+        using json = nlohmann::json;
+
+        addCorsHeaders(res);
+
+        try {
+            auto requestBody = json::parse(req.body);
+
+            // Get access token
+            auto accessToken = googleAuthManager_->getAccessToken();
+            if (!accessToken.has_value()) {
+                res.status = 401;
+                res.set_content(R"({"error":"Not authenticated. Please login with Google first."})", "application/json");
+                return;
+            }
+
+            // Validate task data
+            if (!requestBody.contains("id")) {
+                res.status = 400;
+                res.set_content(R"({"error":"Missing task ID"})", "application/json");
+                return;
+            }
+
+            // Convert JSON to Task
+            Task task;
+            task.id = requestBody["id"];
+            task.title = requestBody.value("title", "");
+            task.description = requestBody.value("description", "");
+            task.category = requestBody.value("category", "");
+            task.dueDate = requestBody.value("dueDate", "");
+            task.completed = requestBody.value("completed", false);
+            task.sourceFile = requestBody.value("sourceFile", "");
+            task.lineNumber = requestBody.value("lineNumber", 0);
+
+            // Create tasks service
+            GoogleTasksService tasksService(accessToken.value());
+
+            // Get list ID (default: @default)
+            std::string listId = requestBody.value("listId", "@default");
+
+            // Upload task
+            auto taskId = tasksService.uploadTask(task, listId);
+
+            if (taskId.has_value()) {
+                json response = {
+                    {"success", true},
+                    {"googleTaskId", taskId.value()},
+                    {"message", "Task uploaded successfully"}
+                };
+                res.set_content(response.dump(), "application/json");
+            } else {
+                res.status = 500;
+                json errorResponse = {{"error", "Failed to upload task to Google Tasks"}};
+                res.set_content(errorResponse.dump(), "application/json");
+            }
+
+        } catch (const std::exception& e) {
+            res.status = 500;
+            json errorResponse = {{"error", e.what()}};
+            res.set_content(errorResponse.dump(), "application/json");
+        }
+    });
+
+    // Upload multiple tasks to Google Tasks
+    server_->Post("/api/google/tasks/upload-tasks", [this](const httplib::Request& req, httplib::Response& res) {
+        using json = nlohmann::json;
+
+        addCorsHeaders(res);
+
+        try {
+            auto requestBody = json::parse(req.body);
+
+            // Get access token
+            auto accessToken = googleAuthManager_->getAccessToken();
+            if (!accessToken.has_value()) {
+                res.status = 401;
+                res.set_content(R"({"error":"Not authenticated. Please login with Google first."})", "application/json");
+                return;
+            }
+
+            // Validate tasks array
+            if (!requestBody.contains("tasks") || !requestBody["tasks"].is_array()) {
+                res.status = 400;
+                res.set_content(R"({"error":"Missing or invalid 'tasks' array"})", "application/json");
+                return;
+            }
+
+            // Convert JSON array to vector of Tasks
+            std::vector<Task> tasks;
+            for (const auto& taskJson : requestBody["tasks"]) {
+                Task task;
+                task.id = taskJson.value("id", "");
+                task.title = taskJson.value("title", "");
+                task.description = taskJson.value("description", "");
+                task.category = taskJson.value("category", "");
+                task.dueDate = taskJson.value("dueDate", "");
+                task.completed = taskJson.value("completed", false);
+                task.sourceFile = taskJson.value("sourceFile", "");
+                task.lineNumber = taskJson.value("lineNumber", 0);
+                tasks.push_back(task);
+            }
+
+            // Create tasks service
+            GoogleTasksService tasksService(accessToken.value());
+
+            // Get list ID (default: @default)
+            std::string listId = requestBody.value("listId", "@default");
+
+            // Upload tasks
+            int successCount = tasksService.uploadTasks(tasks, listId);
+
+            json response = {
+                {"success", true},
+                {"total", tasks.size()},
+                {"uploaded", successCount},
+                {"failed", tasks.size() - successCount}
+            };
+            res.set_content(response.dump(), "application/json");
+
+        } catch (const std::exception& e) {
+            res.status = 500;
+            json errorResponse = {{"error", e.what()}};
+            res.set_content(errorResponse.dump(), "application/json");
+        }
+    });
+
+    // Sync vault tasks to Google Tasks
+    server_->Post("/api/google/tasks/sync-vault", [this](const httplib::Request& req, httplib::Response& res) {
+        using json = nlohmann::json;
+
+        addCorsHeaders(res);
+
+        try {
+            auto requestBody = json::parse(req.body);
+
+            // Get access token
+            auto accessToken = googleAuthManager_->getAccessToken();
+            if (!accessToken.has_value()) {
+                res.status = 401;
+                res.set_content(R"({"error":"Not authenticated. Please login with Google first."})", "application/json");
+                return;
+            }
+
+            // Validate vault path
+            if (!requestBody.contains("vaultPath")) {
+                res.status = 400;
+                res.set_content(R"({"error":"Missing 'vaultPath' parameter"})", "application/json");
+                return;
+            }
+
+            std::string vaultPath = requestBody["vaultPath"];
+
+            // Extract tasks from vault
+            TaskExtractor extractor;
+            auto tasks = extractor.extractFromVault(vaultPath);
+
+            std::cout << "[GoogleTasks] Found " << tasks.size() << " tasks in vault" << std::endl;
+
+            if (tasks.empty()) {
+                json response = {
+                    {"success", true},
+                    {"total", 0},
+                    {"uploaded", 0},
+                    {"message", "No tasks found in vault"}
+                };
+                res.set_content(response.dump(), "application/json");
+                return;
+            }
+
+            // Create tasks service
+            GoogleTasksService tasksService(accessToken.value());
+
+            // Get list ID (default: @default)
+            std::string listId = requestBody.value("listId", "@default");
+
+            // Upload all tasks
+            int successCount = tasksService.uploadTasks(tasks, listId);
+
+            json response = {
+                {"success", true},
+                {"total", tasks.size()},
+                {"uploaded", successCount},
+                {"failed", tasks.size() - successCount}
             };
             res.set_content(response.dump(), "application/json");
 
