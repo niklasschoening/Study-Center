@@ -47,6 +47,7 @@ set(SOURCES
     src/formula_collection_generator.cpp
     src/task_extractor.cpp
     src/event_extractor.cpp
+    src/file_watcher.cpp
     # Add more source files as we implement them
 )
 

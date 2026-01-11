@@ -14,6 +14,7 @@ namespace httplib {
 namespace studycenter {
 
 class VaultManager;
+class FileWatcher;
 
 /**
  * @brief IPC Server using HTTP for communication with Electron frontend
@@ -79,6 +80,7 @@ private:
     int port_;
     std::unique_ptr<httplib::Server> server_;
     std::unique_ptr<VaultManager> vaultManager_;
+    std::unique_ptr<FileWatcher> fileWatcher_;
     bool running_;
 };
 

@@ -6,6 +6,7 @@
 #include "formula_collection_generator.h"
 #include "task_extractor.h"
 #include "event_extractor.h"
+#include "file_watcher.h"
 #include <httplib.h>
 #include <nlohmann/json.hpp>
 #include <iostream>
@@ -494,6 +495,137 @@ void IPCServer::setupRoutes() {
             json errorResponse = {{"error", e.what()}};
             res.set_content(errorResponse.dump(), "application/json");
         }
+    });
+
+    // Start file watcher for a vault
+    server_->Post("/api/watch/start", [this](const httplib::Request& req, httplib::Response& res) {
+        using json = nlohmann::json;
+
+        addCorsHeaders(res);
+
+        try {
+            auto requestBody = json::parse(req.body);
+
+            if (!requestBody.contains("vaultPath")) {
+                res.status = 400;
+                res.set_content(R"({"error":"Missing 'vaultPath' parameter"})", "application/json");
+                return;
+            }
+
+            std::string vaultPath = requestBody["vaultPath"];
+
+            // Stop existing watcher if any
+            if (fileWatcher_ && fileWatcher_->isRunning()) {
+                fileWatcher_->stop();
+            }
+
+            // Create new watcher
+            fileWatcher_ = std::make_unique<FileWatcher>(vaultPath);
+
+            // Set up callbacks
+            fileWatcher_->onFileModified([vaultPath](const std::filesystem::path& filePath) {
+                std::cout << "[FileWatcher] File modified: " << filePath << std::endl;
+
+                // Re-generate formula collections
+                try {
+                    FormulaCollectionGenerator generator;
+                    generator.generateAll(vaultPath);
+                    std::cout << "[FileWatcher] Regenerated formula collections" << std::endl;
+                } catch (const std::exception& e) {
+                    std::cerr << "[FileWatcher] Error regenerating: " << e.what() << std::endl;
+                }
+            });
+
+            fileWatcher_->onFileCreated([vaultPath](const std::filesystem::path& filePath) {
+                std::cout << "[FileWatcher] File created: " << filePath << std::endl;
+
+                // Re-generate formula collections
+                try {
+                    FormulaCollectionGenerator generator;
+                    generator.generateAll(vaultPath);
+                    std::cout << "[FileWatcher] Regenerated formula collections" << std::endl;
+                } catch (const std::exception& e) {
+                    std::cerr << "[FileWatcher] Error regenerating: " << e.what() << std::endl;
+                }
+            });
+
+            fileWatcher_->onFileDeleted([vaultPath](const std::filesystem::path& filePath) {
+                std::cout << "[FileWatcher] File deleted: " << filePath << std::endl;
+
+                // Re-generate formula collections
+                try {
+                    FormulaCollectionGenerator generator;
+                    generator.generateAll(vaultPath);
+                    std::cout << "[FileWatcher] Regenerated formula collections" << std::endl;
+                } catch (const std::exception& e) {
+                    std::cerr << "[FileWatcher] Error regenerating: " << e.what() << std::endl;
+                }
+            });
+
+            // Start watching
+            fileWatcher_->start();
+
+            json response = {
+                {"success", true},
+                {"message", "File watcher started"},
+                {"vaultPath", vaultPath}
+            };
+
+            res.set_content(response.dump(), "application/json");
+
+        } catch (const std::exception& e) {
+            res.status = 500;
+            json errorResponse = {{"error", e.what()}};
+            res.set_content(errorResponse.dump(), "application/json");
+        }
+    });
+
+    // Stop file watcher
+    server_->Post("/api/watch/stop", [this](const httplib::Request& req, httplib::Response& res) {
+        using json = nlohmann::json;
+        (void)req; // Suppress unused warning
+
+        addCorsHeaders(res);
+
+        try {
+            if (fileWatcher_ && fileWatcher_->isRunning()) {
+                fileWatcher_->stop();
+                fileWatcher_.reset();
+
+                json response = {
+                    {"success", true},
+                    {"message", "File watcher stopped"}
+                };
+
+                res.set_content(response.dump(), "application/json");
+            } else {
+                json response = {
+                    {"success", false},
+                    {"message", "No file watcher is running"}
+                };
+
+                res.set_content(response.dump(), "application/json");
+            }
+
+        } catch (const std::exception& e) {
+            res.status = 500;
+            json errorResponse = {{"error", e.what()}};
+            res.set_content(errorResponse.dump(), "application/json");
+        }
+    });
+
+    // Get file watcher status
+    server_->Get("/api/watch/status", [this](const httplib::Request& req, httplib::Response& res) {
+        using json = nlohmann::json;
+        (void)req; // Suppress unused warning
+
+        addCorsHeaders(res);
+
+        json response = {
+            {"running", fileWatcher_ && fileWatcher_->isRunning()}
+        };
+
+        res.set_content(response.dump(), "application/json");
     });
 
     // OPTIONS handler for CORS preflight
