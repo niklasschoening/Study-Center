@@ -9,6 +9,7 @@
 #include "file_watcher.h"
 #include "sse_manager.h"
 #include "summary_generator.h"
+#include "google_auth_manager.h"
 #include <httplib.h>
 #include <nlohmann/json.hpp>
 #include <iostream>
@@ -20,6 +21,7 @@ IPCServer::IPCServer(int port)
     , server_(std::make_unique<httplib::Server>())
     , vaultManager_(std::make_unique<VaultManager>())
     , sseManager_(std::make_unique<SSEManager>())
+    , googleAuthManager_(std::make_unique<GoogleAuthManager>())
     , running_(false)
 {
     setupRoutes();
@@ -760,6 +762,144 @@ void IPCServer::setupRoutes() {
                 std::cout << "[SSE] Client disconnected" << std::endl;
             }
         );
+    });
+
+    // ==================== Google OAuth Endpoints ====================
+
+    // Save OAuth tokens
+    server_->Post("/api/auth/google/save-tokens", [this](const httplib::Request& req, httplib::Response& res) {
+        using json = nlohmann::json;
+
+        addCorsHeaders(res);
+
+        try {
+            auto requestBody = json::parse(req.body);
+
+            // Validate required fields
+            if (!requestBody.contains("access_token") || !requestBody.contains("refresh_token")) {
+                res.status = 400;
+                res.set_content(R"({"error":"Missing required token fields"})", "application/json");
+                return;
+            }
+
+            // Create OAuthTokens from request
+            OAuthTokens tokens;
+            tokens.accessToken = requestBody["access_token"];
+            tokens.refreshToken = requestBody["refresh_token"];
+            tokens.tokenType = requestBody.value("token_type", "Bearer");
+            tokens.expiresIn = requestBody.value("expires_in", 3600);
+            tokens.scope = requestBody.value("scope", "");
+            tokens.issuedAt = std::chrono::system_clock::now();
+
+            // Save tokens
+            bool success = googleAuthManager_->saveTokens(tokens);
+
+            if (success) {
+                json response = {
+                    {"success", true},
+                    {"message", "Tokens saved successfully"}
+                };
+                res.set_content(response.dump(), "application/json");
+            } else {
+                res.status = 500;
+                json errorResponse = {{"error", "Failed to save tokens"}};
+                res.set_content(errorResponse.dump(), "application/json");
+            }
+
+        } catch (const std::exception& e) {
+            res.status = 500;
+            json errorResponse = {{"error", e.what()}};
+            res.set_content(errorResponse.dump(), "application/json");
+        }
+    });
+
+    // Get authentication status
+    server_->Get("/api/auth/google/status", [this](const httplib::Request& req, httplib::Response& res) {
+        (void)req; // Suppress unused warning
+        using json = nlohmann::json;
+
+        addCorsHeaders(res);
+
+        try {
+            bool authenticated = googleAuthManager_->isAuthenticated();
+            auto accessToken = googleAuthManager_->getAccessToken();
+
+            json response = {
+                {"authenticated", authenticated},
+                {"hasToken", accessToken.has_value()}
+            };
+
+            // Add token info if available
+            if (accessToken.has_value()) {
+                auto tokens = googleAuthManager_->loadTokens();
+                if (tokens.has_value()) {
+                    response["expiresIn"] = tokens->secondsUntilExpiry();
+                    response["scope"] = tokens->scope;
+                }
+            }
+
+            res.set_content(response.dump(), "application/json");
+
+        } catch (const std::exception& e) {
+            res.status = 500;
+            json errorResponse = {{"error", e.what()}};
+            res.set_content(errorResponse.dump(), "application/json");
+        }
+    });
+
+    // Get access token
+    server_->Get("/api/auth/google/token", [this](const httplib::Request& req, httplib::Response& res) {
+        (void)req; // Suppress unused warning
+        using json = nlohmann::json;
+
+        addCorsHeaders(res);
+
+        try {
+            auto accessToken = googleAuthManager_->getAccessToken();
+
+            if (accessToken.has_value()) {
+                json response = {
+                    {"success", true},
+                    {"access_token", accessToken.value()}
+                };
+                res.set_content(response.dump(), "application/json");
+            } else {
+                res.status = 401;
+                json errorResponse = {
+                    {"error", "No valid access token available"},
+                    {"authenticated", false}
+                };
+                res.set_content(errorResponse.dump(), "application/json");
+            }
+
+        } catch (const std::exception& e) {
+            res.status = 500;
+            json errorResponse = {{"error", e.what()}};
+            res.set_content(errorResponse.dump(), "application/json");
+        }
+    });
+
+    // Logout (clear tokens)
+    server_->Post("/api/auth/google/logout", [this](const httplib::Request& req, httplib::Response& res) {
+        (void)req; // Suppress unused warning
+        using json = nlohmann::json;
+
+        addCorsHeaders(res);
+
+        try {
+            googleAuthManager_->clearTokens();
+
+            json response = {
+                {"success", true},
+                {"message", "Logged out successfully"}
+            };
+            res.set_content(response.dump(), "application/json");
+
+        } catch (const std::exception& e) {
+            res.status = 500;
+            json errorResponse = {{"error", e.what()}};
+            res.set_content(errorResponse.dump(), "application/json");
+        }
     });
 
     // OPTIONS handler for CORS preflight

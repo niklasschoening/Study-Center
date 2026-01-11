@@ -50,6 +50,7 @@ set(SOURCES
     src/file_watcher.cpp
     src/sse_manager.cpp
     src/summary_generator.cpp
+    src/google_auth_manager.cpp
     # Add more source files as we implement them
 )
 
