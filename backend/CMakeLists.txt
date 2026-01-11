@@ -48,6 +48,7 @@ set(SOURCES
     src/task_extractor.cpp
     src/event_extractor.cpp
     src/file_watcher.cpp
+    src/sse_manager.cpp
     # Add more source files as we implement them
 )
 

@@ -7,6 +7,7 @@
 #include "task_extractor.h"
 #include "event_extractor.h"
 #include "file_watcher.h"
+#include "sse_manager.h"
 #include <httplib.h>
 #include <nlohmann/json.hpp>
 #include <iostream>
@@ -17,6 +18,7 @@ IPCServer::IPCServer(int port)
     : port_(port)
     , server_(std::make_unique<httplib::Server>())
     , vaultManager_(std::make_unique<VaultManager>())
+    , sseManager_(std::make_unique<SSEManager>())
     , running_(false)
 {
     setupRoutes();
@@ -523,7 +525,7 @@ void IPCServer::setupRoutes() {
             fileWatcher_ = std::make_unique<FileWatcher>(vaultPath);
 
             // Set up callbacks
-            fileWatcher_->onFileModified([vaultPath](const std::filesystem::path& filePath) {
+            fileWatcher_->onFileModified([this, vaultPath](const std::filesystem::path& filePath) {
                 std::cout << "[FileWatcher] File modified: " << filePath << std::endl;
 
                 // Re-generate formula collections
@@ -531,12 +533,21 @@ void IPCServer::setupRoutes() {
                     FormulaCollectionGenerator generator;
                     generator.generateAll(vaultPath);
                     std::cout << "[FileWatcher] Regenerated formula collections" << std::endl;
+
+                    // Broadcast SSE event
+                    if (sseManager_) {
+                        sseManager_->broadcast("formula_updated", nlohmann::json{
+                            {"action", "regenerated"},
+                            {"file", filePath.filename().string()},
+                            {"vaultPath", vaultPath}
+                        });
+                    }
                 } catch (const std::exception& e) {
                     std::cerr << "[FileWatcher] Error regenerating: " << e.what() << std::endl;
                 }
             });
 
-            fileWatcher_->onFileCreated([vaultPath](const std::filesystem::path& filePath) {
+            fileWatcher_->onFileCreated([this, vaultPath](const std::filesystem::path& filePath) {
                 std::cout << "[FileWatcher] File created: " << filePath << std::endl;
 
                 // Re-generate formula collections
@@ -544,12 +555,21 @@ void IPCServer::setupRoutes() {
                     FormulaCollectionGenerator generator;
                     generator.generateAll(vaultPath);
                     std::cout << "[FileWatcher] Regenerated formula collections" << std::endl;
+
+                    // Broadcast SSE event
+                    if (sseManager_) {
+                        sseManager_->broadcast("formula_updated", nlohmann::json{
+                            {"action", "created"},
+                            {"file", filePath.filename().string()},
+                            {"vaultPath", vaultPath}
+                        });
+                    }
                 } catch (const std::exception& e) {
                     std::cerr << "[FileWatcher] Error regenerating: " << e.what() << std::endl;
                 }
             });
 
-            fileWatcher_->onFileDeleted([vaultPath](const std::filesystem::path& filePath) {
+            fileWatcher_->onFileDeleted([this, vaultPath](const std::filesystem::path& filePath) {
                 std::cout << "[FileWatcher] File deleted: " << filePath << std::endl;
 
                 // Re-generate formula collections
@@ -557,6 +577,15 @@ void IPCServer::setupRoutes() {
                     FormulaCollectionGenerator generator;
                     generator.generateAll(vaultPath);
                     std::cout << "[FileWatcher] Regenerated formula collections" << std::endl;
+
+                    // Broadcast SSE event
+                    if (sseManager_) {
+                        sseManager_->broadcast("formula_updated", nlohmann::json{
+                            {"action", "deleted"},
+                            {"file", filePath.filename().string()},
+                            {"vaultPath", vaultPath}
+                        });
+                    }
                 } catch (const std::exception& e) {
                     std::cerr << "[FileWatcher] Error regenerating: " << e.what() << std::endl;
                 }
@@ -626,6 +655,47 @@ void IPCServer::setupRoutes() {
         };
 
         res.set_content(response.dump(), "application/json");
+    });
+
+    // SSE endpoint for live updates
+    server_->Get("/api/events", [this](const httplib::Request& req, httplib::Response& res) {
+        (void)req; // Suppress unused warning
+
+        std::cout << "[SSE] Client connecting..." << std::endl;
+
+        // Set SSE headers
+        res.set_header("Content-Type", "text/event-stream");
+        res.set_header("Cache-Control", "no-cache");
+        res.set_header("Connection", "keep-alive");
+        addCorsHeaders(res);
+
+        // Set chunked transfer encoding for streaming
+        res.set_chunked_content_provider(
+            "text/event-stream",
+            [this](size_t offset, httplib::DataSink& sink) {
+                (void)offset; // Suppress unused warning
+
+                if (offset == 0) {
+                    // First chunk: register client
+                    auto sinkPtr = std::shared_ptr<httplib::DataSink>(&sink, [](httplib::DataSink*){});
+                    sseManager_->registerClient(sinkPtr);
+
+                    // Send initial connection message
+                    std::string welcome = "event: connected\n";
+                    welcome += "data: {\"message\":\"Connected to live updates\"}\n\n";
+                    sink.write(welcome.c_str(), welcome.size());
+
+                    std::cout << "[SSE] Client registered. Total: " << sseManager_->getClientCount() << std::endl;
+                }
+
+                // Keep connection alive (return true to continue)
+                return true;
+            },
+            [](bool success) {
+                (void)success; // Suppress unused warning
+                std::cout << "[SSE] Client disconnected" << std::endl;
+            }
+        );
     });
 
     // OPTIONS handler for CORS preflight
