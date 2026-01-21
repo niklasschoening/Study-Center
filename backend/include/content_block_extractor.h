@@ -30,10 +30,13 @@ struct ContentBlock {
 /**
  * @brief Extracts tagged content blocks from markdown documents
  *
- * Recognizes patterns like:
- * #Formel=Mathe
+ * Recognizes two patterns (backwards compatible):
+ * 1. New format: #Formel ... ---- (category derived from folder)
+ * 2. Old format: #Formel=Mathe ... ---- (explicit category)
+ *
+ * Example:
+ * #Formula
  * E = mc²
- * Energy equals mass times speed of light squared
  * ----
  */
 class ContentBlockExtractor {
@@ -92,6 +95,14 @@ private:
      * @brief Count line number in text up to position
      */
     int getLineNumber(const std::string& text, size_t position);
+
+    /**
+     * @brief Extract category/module from file path
+     *
+     * Uses the first significant parent folder as category.
+     * E.g., "Mathe_1/Aufschrieb/file.md" -> "Mathe_1"
+     */
+    std::string extractCategoryFromPath(const std::string& filePath);
 };
 
 } // namespace studycenter

@@ -18,6 +18,20 @@ struct FileMetadata {
 };
 
 /**
+ * @brief Entry for file tree (file or folder)
+ */
+struct FileTreeEntry {
+    std::string name;                 // File or folder name
+    std::string path;                 // Full relative path from vault
+    std::string type;                 // "file" or "folder"
+    std::string extension;            // File extension (empty for folders)
+    size_t size;                      // File size (0 for folders)
+    std::string modified;             // Last modified timestamp
+    std::vector<FileTreeEntry> children; // Children (for folders)
+    bool isSystemFile;                // Is this a system file (Termine.md, Aufgaben.md)?
+};
+
+/**
  * @brief Scans Obsidian vault directories for markdown files
  *
  * Recursively traverses vault structure and extracts metadata
@@ -44,6 +58,18 @@ public:
      */
     std::vector<FileMetadata> scanVault(const std::filesystem::path& vaultPath);
 
+    /**
+     * @brief Scan a module directory for all files as a tree structure
+     *
+     * @param modulePath Absolute path to module directory
+     * @param vaultPath Absolute path to vault root
+     * @return File tree structure with folders and all file types
+     */
+    FileTreeEntry scanModuleTree(
+        const std::filesystem::path& modulePath,
+        const std::filesystem::path& vaultPath
+    );
+
 private:
     /**
      * @brief Check if file is a markdown file
@@ -69,6 +95,11 @@ private:
      * @brief Convert file time to ISO 8601 string
      */
     std::string fileTimeToString(const std::filesystem::file_time_type& ftime) const;
+
+    /**
+     * @brief Check if file is a system file (Termine.md, Aufgaben.md, etc.)
+     */
+    bool isSystemFile(const std::string& filename) const;
 };
 
 } // namespace studycenter

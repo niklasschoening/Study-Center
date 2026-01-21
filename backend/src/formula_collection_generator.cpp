@@ -160,25 +160,17 @@ void FormulaCollectionGenerator::writeCollection(
 
 std::string FormulaCollectionGenerator::createObsidianLink(
     const std::filesystem::path& filePath,
-    const std::filesystem::path& vaultPath
+    const std::filesystem::path& /* vaultPath - unused, filePath is already relative */
 ) {
-    // Get relative path from vault
-    std::filesystem::path relativePath;
-
-    try {
-        relativePath = std::filesystem::relative(filePath, vaultPath);
-    } catch (const std::exception&) {
-        // If relative fails, use filename only
-        relativePath = filePath.filename();
-    }
+    // filePath is already relative to vault (e.g., "Physik/Zusammenfassungen/Mechanik.md")
+    std::string linkPath = filePath.string();
 
     // Remove .md extension
-    std::string linkPath = relativePath.string();
     if (linkPath.length() >= 3 && linkPath.substr(linkPath.length() - 3) == ".md") {
         linkPath = linkPath.substr(0, linkPath.length() - 3);
     }
 
-    // Replace path separators with /
+    // Replace path separators with / (for cross-platform)
     std::replace(linkPath.begin(), linkPath.end(), '\\', '/');
 
     return "[[" + linkPath + "]]";

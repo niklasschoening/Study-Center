@@ -114,4 +114,119 @@ std::string FileScanner::fileTimeToString(const std::filesystem::file_time_type&
     return oss.str();
 }
 
+bool FileScanner::isSystemFile(const std::string& filename) const {
+    // System files that should be hidden in UI
+    static const std::vector<std::string> systemFiles = {
+        "Termine.md",
+        "Aufgaben.md",
+        "Tasks.md",
+        "Events.md"
+    };
+
+    for (const auto& sysFile : systemFiles) {
+        if (filename == sysFile) {
+            return true;
+        }
+    }
+
+    // Also check for auto-generated files
+    if (filename.find("_auto_generated") != std::string::npos) {
+        return true;
+    }
+
+    // Check for Formelsammlung files
+    if (filename.find("Formelsammlung_") == 0) {
+        return true;
+    }
+
+    return false;
+}
+
+FileTreeEntry FileScanner::scanModuleTree(
+    const std::filesystem::path& modulePath,
+    const std::filesystem::path& vaultPath
+) {
+    FileTreeEntry root;
+    root.name = modulePath.filename().string();
+    root.path = std::filesystem::relative(modulePath, vaultPath).string();
+    root.type = "folder";
+    root.extension = "";
+    root.size = 0;
+    root.isSystemFile = false;
+
+    if (!std::filesystem::exists(modulePath) || !std::filesystem::is_directory(modulePath)) {
+        std::cerr << "[FileScanner] Module path does not exist or is not a directory: "
+                  << modulePath << std::endl;
+        return root;
+    }
+
+    try {
+        root.modified = fileTimeToString(std::filesystem::last_write_time(modulePath));
+    } catch (...) {
+        root.modified = "";
+    }
+
+    // Scan directory contents
+    try {
+        std::vector<FileTreeEntry> folders;
+        std::vector<FileTreeEntry> files;
+
+        for (const auto& entry : std::filesystem::directory_iterator(modulePath)) {
+            FileTreeEntry item;
+            item.name = entry.path().filename().string();
+            item.path = std::filesystem::relative(entry.path(), vaultPath).string();
+
+            // Skip hidden files/folders (starting with .)
+            if (item.name[0] == '.') {
+                continue;
+            }
+
+            try {
+                item.modified = fileTimeToString(entry.last_write_time());
+            } catch (...) {
+                item.modified = "";
+            }
+
+            if (entry.is_directory()) {
+                // Recursively scan subdirectory
+                item = scanModuleTree(entry.path(), vaultPath);
+                folders.push_back(std::move(item));
+            } else if (entry.is_regular_file()) {
+                item.type = "file";
+                item.extension = entry.path().extension().string();
+                item.size = entry.file_size();
+                item.isSystemFile = isSystemFile(item.name);
+                files.push_back(std::move(item));
+            }
+        }
+
+        // Sort folders and files alphabetically
+        std::sort(folders.begin(), folders.end(),
+            [](const FileTreeEntry& a, const FileTreeEntry& b) {
+                return a.name < b.name;
+            });
+        std::sort(files.begin(), files.end(),
+            [](const FileTreeEntry& a, const FileTreeEntry& b) {
+                return a.name < b.name;
+            });
+
+        // Add folders first, then files
+        root.children.reserve(folders.size() + files.size());
+        for (auto& folder : folders) {
+            root.children.push_back(std::move(folder));
+        }
+        for (auto& file : files) {
+            root.children.push_back(std::move(file));
+        }
+
+    } catch (const std::filesystem::filesystem_error& e) {
+        std::cerr << "[FileScanner] Error scanning module tree: " << e.what() << std::endl;
+    }
+
+    std::cout << "[FileScanner] Scanned module tree: " << root.name
+              << " (" << root.children.size() << " items)" << std::endl;
+
+    return root;
+}
+
 } // namespace studycenter

@@ -85,60 +85,88 @@ EventExtractor::ParsedEventContent EventExtractor::parseEventContent(const std::
     result.durationMinutes = 0;
 
     std::istringstream stream(content);
-    std::string firstLine;
-    std::getline(stream, firstLine);
+    std::string line;
+    std::vector<std::string> lines;
 
-    // Extract datetime
-    auto dateTimeOpt = extractDateTime(firstLine);
-    if (dateTimeOpt) {
-        result.dateTime = *dateTimeOpt;
-
-        // Remove datetime from title
-        size_t atPos = firstLine.find('@');
-        if (atPos != std::string::npos) {
-            result.title = trim(firstLine.substr(0, atPos));
-
-            // Get remaining part after @ to check for duration or time range
-            std::string afterAt = firstLine.substr(atPos);
-
-            // Check for time range (14:00-16:00)
-            auto timeRange = extractTimeRange(afterAt);
-            if (timeRange) {
-                result.endTime = timeRange->endTime;
-                result.durationMinutes = timeRange->durationMinutes;
-            } else {
-                // Check for duration (+2h, +90m)
-                result.durationMinutes = extractDuration(afterAt);
-            }
-        } else {
-            result.title = trim(firstLine);
-        }
-    } else {
-        // No datetime found, use whole line as title
-        result.title = trim(firstLine);
+    // Collect all lines
+    while (std::getline(stream, line)) {
+        lines.push_back(line);
     }
 
-    // Read remaining lines
-    std::ostringstream descStream;
-    std::string line;
-    bool firstDescLine = true;
+    // First, try to find "Datum:" line format (new format)
+    std::regex datumRegex(R"(Datum:\s*(\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2})?))");
+    std::regex dauerRegex(R"(Dauer:\s*(\d+)\s*(?:Minuten|Min|min|m))");
+    bool foundDatum = false;
 
-    while (std::getline(stream, line)) {
-        line = trim(line);
-        if (line.empty()) continue;
-
-        // First non-empty line after title could be location
-        if (firstDescLine && line.length() < 100) {
-            // Heuristic: short lines are likely locations
-            result.location = line;
-            firstDescLine = false;
-        } else {
-            if (!result.description.empty()) {
-                descStream << "\n";
+    for (const auto& l : lines) {
+        std::smatch match;
+        if (std::regex_search(l, match, datumRegex)) {
+            result.dateTime = match[1].str();
+            // Replace T with space for consistency
+            size_t tPos = result.dateTime.find('T');
+            if (tPos != std::string::npos) {
+                result.dateTime[tPos] = ' ';
             }
-            descStream << line;
-            firstDescLine = false;
+            foundDatum = true;
         }
+        if (std::regex_search(l, match, dauerRegex)) {
+            result.durationMinutes = std::stoi(match[1].str());
+        }
+    }
+
+    // Extract title from first line (often **Title** format)
+    if (!lines.empty()) {
+        std::string firstLine = trim(lines[0]);
+        // Remove markdown bold markers
+        if (firstLine.length() >= 4 && firstLine.substr(0, 2) == "**" &&
+            firstLine.substr(firstLine.length() - 2) == "**") {
+            result.title = firstLine.substr(2, firstLine.length() - 4);
+        } else {
+            result.title = firstLine;
+        }
+    }
+
+    // If no "Datum:" format found, try old @-format
+    if (!foundDatum && !lines.empty()) {
+        auto dateTimeOpt = extractDateTime(lines[0]);
+        if (dateTimeOpt) {
+            result.dateTime = *dateTimeOpt;
+
+            // Remove datetime from title
+            size_t atPos = lines[0].find('@');
+            if (atPos != std::string::npos) {
+                result.title = trim(lines[0].substr(0, atPos));
+
+                // Get remaining part after @ to check for duration or time range
+                std::string afterAt = lines[0].substr(atPos);
+
+                // Check for time range (14:00-16:00)
+                auto timeRange = extractTimeRange(afterAt);
+                if (timeRange) {
+                    result.endTime = timeRange->endTime;
+                    result.durationMinutes = timeRange->durationMinutes;
+                } else {
+                    // Check for duration (+2h, +90m)
+                    result.durationMinutes = extractDuration(afterAt);
+                }
+            }
+        }
+    }
+
+    // Build description from remaining content (excluding Datum/Dauer lines)
+    std::ostringstream descStream;
+    bool first = true;
+    for (size_t i = 1; i < lines.size(); i++) {
+        std::string l = trim(lines[i]);
+        if (l.empty()) continue;
+        if (l.find("Datum:") != std::string::npos) continue;
+        if (l.find("Dauer:") != std::string::npos) continue;
+
+        if (!first) {
+            descStream << "\n";
+        }
+        descStream << l;
+        first = false;
     }
 
     result.description = descStream.str();

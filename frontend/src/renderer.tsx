@@ -1,119 +1,176 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState, createContext, useContext, useCallback } from 'react';
 import ReactDOM from 'react-dom/client';
-import { BackendService } from './services/BackendService';
+import { HashRouter, Routes, Route, useNavigate, useLocation } from 'react-router-dom';
+import { ThemeProvider, createTheme, CssBaseline } from '@mui/material';
+import { useHotkeys } from 'react-hotkeys-hook';
+import { Dashboard, ModuleDetail, Layout, PlaceholderView, Settings, Analytics, NewNoteDialog, VaultsPage, EventsOverview, TasksOverview } from '@components';
 
 /**
  * Study-Center Renderer Process
- * React application entry point
+ * React application entry point with Material-UI and Routing
  */
 
-const App: React.FC = () => {
-  const [backendStatus, setBackendStatus] = useState<'checking' | 'connected' | 'error'>('checking');
-  const [pingMessage, setPingMessage] = useState<string>('');
-  const [error, setError] = useState<string>('');
+// Keyboard shortcuts context
+interface ShortcutsContextType {
+  openNewNoteDialog: () => void;
+  closeNewNoteDialog: () => void;
+  isNewNoteDialogOpen: boolean;
+}
 
-  useEffect(() => {
-    checkBackend();
+const ShortcutsContext = createContext<ShortcutsContextType | null>(null);
+
+export const useShortcuts = () => {
+  const context = useContext(ShortcutsContext);
+  if (!context) {
+    throw new Error('useShortcuts must be used within ShortcutsProvider');
+  }
+  return context;
+};
+
+// Material-UI Theme
+const theme = createTheme({
+  palette: {
+    mode: 'light',
+    primary: {
+      main: '#1976d2',
+    },
+    secondary: {
+      main: '#dc004e',
+    },
+  },
+  typography: {
+    fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
+  },
+});
+
+// Global keyboard shortcuts component
+const KeyboardShortcuts: React.FC<{
+  onNewNote: () => void;
+}> = ({ onNewNote }) => {
+  const navigate = useNavigate();
+  const location = useLocation();
+
+  // Cmd+N: New note
+  useHotkeys('meta+n, ctrl+n', (e) => {
+    e.preventDefault();
+    onNewNote();
+  }, { enableOnFormTags: false });
+
+  // Cmd+,: Settings
+  useHotkeys('meta+comma, ctrl+comma', (e) => {
+    e.preventDefault();
+    navigate('/settings');
+  }, { enableOnFormTags: false });
+
+  // Cmd+1: Dashboard
+  useHotkeys('meta+1, ctrl+1', (e) => {
+    e.preventDefault();
+    navigate('/');
+  }, { enableOnFormTags: false });
+
+  // Cmd+2: Vaults
+  useHotkeys('meta+2, ctrl+2', (e) => {
+    e.preventDefault();
+    navigate('/vaults');
+  }, { enableOnFormTags: false });
+
+  // Cmd+3: Statistics
+  useHotkeys('meta+3, ctrl+3', (e) => {
+    e.preventDefault();
+    navigate('/analytics');
+  }, { enableOnFormTags: false });
+
+  // Cmd+4: Settings
+  useHotkeys('meta+4, ctrl+4', (e) => {
+    e.preventDefault();
+    navigate('/settings');
+  }, { enableOnFormTags: false });
+
+  // Cmd+Backspace: Go back to dashboard
+  useHotkeys('meta+backspace, ctrl+backspace', (e) => {
+    e.preventDefault();
+    if (location.pathname !== '/') {
+      navigate('/');
+    }
+  }, { enableOnFormTags: false });
+
+  return null;
+};
+
+// App with shortcuts provider
+const AppWithShortcuts: React.FC = () => {
+  const [newNoteDialogOpen, setNewNoteDialogOpen] = useState(false);
+
+  const openNewNoteDialog = useCallback(() => {
+    setNewNoteDialogOpen(true);
   }, []);
 
-  const checkBackend = async () => {
-    try {
-      setBackendStatus('checking');
-      setError('');
+  const closeNewNoteDialog = useCallback(() => {
+    setNewNoteDialogOpen(false);
+  }, []);
 
-      // Test health endpoint
-      const health = await BackendService.health();
-      console.log('Health check:', health);
-
-      // Test ping endpoint
-      const ping = await BackendService.ping();
-      console.log('Ping response:', ping);
-
-      setPingMessage(ping.message);
-      setBackendStatus('connected');
-    } catch (err) {
-      console.error('Backend connection failed:', err);
-      setError(err instanceof Error ? err.message : 'Unknown error');
-      setBackendStatus('error');
-    }
+  const shortcutsValue: ShortcutsContextType = {
+    openNewNoteDialog,
+    closeNewNoteDialog,
+    isNewNoteDialogOpen: newNoteDialogOpen
   };
 
   return (
-    <div style={{
-      padding: '2rem',
-      fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
-      maxWidth: '800px',
-      margin: '0 auto'
-    }}>
-      <h1>Study-Center v1.0.0</h1>
-      <p>Willkommen bei Study-Center! 🎓</p>
+    <ShortcutsContext.Provider value={shortcutsValue}>
+      <KeyboardShortcuts onNewNote={openNewNoteDialog} />
+      <Layout>
+        <Routes>
+          {/* Dashboard - Home */}
+          <Route path="/" element={<Dashboard />} />
 
-      {/* Backend Status */}
-      <div style={{
-        marginTop: '2rem',
-        padding: '1rem',
-        backgroundColor: backendStatus === 'connected' ? '#d4edda' : backendStatus === 'error' ? '#f8d7da' : '#fff3cd',
-        borderRadius: '8px',
-        border: `1px solid ${backendStatus === 'connected' ? '#c3e6cb' : backendStatus === 'error' ? '#f5c6cb' : '#ffeeba'}`
-      }}>
-        <h3 style={{ marginTop: 0 }}>Backend Status:</h3>
-        {backendStatus === 'checking' && <p>Verbindung wird geprüft...</p>}
-        {backendStatus === 'connected' && (
-          <>
-            <p style={{ color: '#155724' }}>✅ Verbunden mit C++ Backend</p>
-            <p style={{ fontSize: '0.9rem', color: '#155724' }}>
-              Ping Response: "{pingMessage}"
-            </p>
-          </>
-        )}
-        {backendStatus === 'error' && (
-          <>
-            <p style={{ color: '#721c24' }}>❌ Backend nicht erreichbar</p>
-            <p style={{ fontSize: '0.9rem', color: '#721c24' }}>
-              Fehler: {error}
-            </p>
-            <button
-              onClick={checkBackend}
-              style={{
-                marginTop: '0.5rem',
-                padding: '0.5rem 1rem',
-                backgroundColor: '#007bff',
-                color: 'white',
-                border: 'none',
-                borderRadius: '4px',
-                cursor: 'pointer'
-              }}
-            >
-              Erneut versuchen
-            </button>
-          </>
-        )}
-      </div>
+          {/* Module Detail View (Step 19) */}
+          <Route path="/module/:moduleName" element={<ModuleDetail />} />
 
-      {/* Progress */}
-      <div style={{ marginTop: '2rem' }}>
-        <h2>Setup Progress ✓</h2>
-        <ul>
-          <li>✅ Step 1: Project Structure</li>
-          <li>✅ Step 2: C++ HTTP Server</li>
-          <li>✅ Step 3: Electron Frontend Integration</li>
-          <li>⏳ Step 4: File Scanner</li>
-          <li>⏳ Step 5: Vault Management</li>
-        </ul>
-      </div>
+          {/* Vaults Management */}
+          <Route path="/vaults" element={<VaultsPage />} />
 
-      {/* Next Steps */}
-      <div style={{
-        marginTop: '2rem',
-        padding: '1rem',
-        backgroundColor: '#e7f3ff',
-        borderRadius: '8px',
-        border: '1px solid #b8daff'
-      }}>
-        <h3 style={{ marginTop: 0 }}>Nächste Schritte:</h3>
-        <p>Step 4: File Scanner - Vault-Verzeichnis scannen und .md Files finden</p>
-      </div>
-    </div>
+          {/* Tasks Overview */}
+          <Route path="/tasks" element={<TasksOverview />} />
+
+          {/* Events Overview */}
+          <Route path="/events" element={<EventsOverview />} />
+
+          {/* Analytics */}
+          <Route path="/analytics" element={<Analytics />} />
+
+          {/* Settings */}
+          <Route path="/settings" element={<Settings />} />
+
+          {/* 404 */}
+          <Route
+            path="*"
+            element={
+              <PlaceholderView
+                title="Seite nicht gefunden"
+                description="Die angeforderte Seite existiert nicht"
+              />
+            }
+          />
+        </Routes>
+      </Layout>
+
+      {/* Global New Note Dialog */}
+      <NewNoteDialog
+        open={newNoteDialogOpen}
+        onClose={closeNewNoteDialog}
+      />
+    </ShortcutsContext.Provider>
+  );
+};
+
+const App: React.FC = () => {
+  return (
+    <ThemeProvider theme={theme}>
+      <CssBaseline />
+      <HashRouter>
+        <AppWithShortcuts />
+      </HashRouter>
+    </ThemeProvider>
   );
 };
 

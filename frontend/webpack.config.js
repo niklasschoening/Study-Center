@@ -1,23 +1,8 @@
 const path = require('path');
 const HtmlWebpackPlugin = require('html-webpack-plugin');
 
-module.exports = {
+const commonConfig = {
   mode: process.env.NODE_ENV || 'development',
-
-  // Entry points
-  entry: {
-    main: './src/main.ts',
-    renderer: './src/renderer.tsx'
-  },
-
-  // Output
-  output: {
-    path: path.resolve(__dirname, 'dist'),
-    filename: '[name].js',
-    clean: true
-  },
-
-  // Module rules
   module: {
     rules: [
       {
@@ -31,8 +16,6 @@ module.exports = {
       }
     ]
   },
-
-  // Resolve extensions
   resolve: {
     extensions: ['.tsx', '.ts', '.js', '.jsx'],
     alias: {
@@ -42,26 +25,40 @@ module.exports = {
       '@utils': path.resolve(__dirname, 'src/utils')
     }
   },
+  devtool: 'source-map'
+};
 
-  // Plugins
+const mainConfig = {
+  ...commonConfig,
+  entry: './src/main.ts',
+  target: 'electron-main',
+  output: {
+    path: path.resolve(__dirname, 'dist'),
+    filename: 'main.js'
+  },
+  externals: {
+    electron: 'commonjs electron'
+  },
+  node: {
+    __dirname: false,
+    __filename: false
+  }
+};
+
+const rendererConfig = {
+  ...commonConfig,
+  entry: './src/renderer.tsx',
+  target: 'electron-renderer',
+  output: {
+    path: path.resolve(__dirname, 'dist'),
+    filename: 'renderer.js'
+  },
   plugins: [
     new HtmlWebpackPlugin({
       template: './public/index.html',
-      filename: 'index.html',
-      chunks: ['renderer']
+      filename: 'index.html'
     })
-  ],
-
-  // Target Electron
-  target: 'electron-renderer',
-
-  // DevServer (optional for hot reload during development)
-  devServer: {
-    static: path.join(__dirname, 'dist'),
-    compress: true,
-    port: 3000
-  },
-
-  // Source maps for debugging
-  devtool: 'source-map'
+  ]
 };
+
+module.exports = [mainConfig, rendererConfig];
