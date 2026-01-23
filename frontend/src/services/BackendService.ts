@@ -351,6 +351,15 @@ class BackendServiceClass {
   }
 
   /**
+   * Start Google OAuth flow via Electron IPC
+   */
+  async startGoogleAuth(clientId: string, clientSecret: string): Promise<{ success: boolean }> {
+    // Use Electron IPC to trigger OAuth flow in main process
+    const { ipcRenderer } = require('electron');
+    return ipcRenderer.invoke('google:startAuth', clientId, clientSecret);
+  }
+
+  /**
    * Logout from Google
    */
   async googleLogout(): Promise<void> {

@@ -24,8 +24,9 @@ import {
   Legend
 } from 'recharts';
 import { BackendService, AnalyticsData } from '@services/BackendService';
+import { colors } from '../theme';
 
-const COLORS = ['#1976d2', '#2e7d32', '#ed6c02', '#9c27b0', '#00796b', '#c62828'];
+const COLORS = colors.chart;
 
 export const Analytics: React.FC = () => {
   const [data, setData] = useState<AnalyticsData | null>(null);
@@ -122,11 +123,11 @@ export const Analytics: React.FC = () => {
             <Box sx={{ height: 300 }}>
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={data.notesByModule}>
-                  <CartesianGrid strokeDasharray="3 3" />
+                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.1)" />
                   <XAxis dataKey="module" />
                   <YAxis />
                   <Tooltip />
-                  <Bar dataKey="count" fill="#1976d2">
+                  <Bar dataKey="count" fill={colors.primary.main}>
                     {data.notesByModule.map((_, index) => (
                       <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
                     ))}
@@ -156,8 +157,8 @@ export const Analytics: React.FC = () => {
                     dataKey="value"
                     label={({ name, value }) => `${name}: ${value}`}
                   >
-                    <Cell fill="#2e7d32" />
-                    <Cell fill="#ed6c02" />
+                    <Cell fill={colors.primary.main} />
+                    <Cell fill={colors.secondary.main} />
                   </Pie>
                   <Tooltip />
                 </PieChart>
@@ -181,7 +182,7 @@ export const Analytics: React.FC = () => {
             <Box sx={{ height: 300 }}>
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={data.notesOverTime}>
-                  <CartesianGrid strokeDasharray="3 3" />
+                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.1)" />
                   <XAxis dataKey="date" />
                   <YAxis />
                   <Tooltip />
@@ -189,9 +190,9 @@ export const Analytics: React.FC = () => {
                   <Line
                     type="monotone"
                     dataKey="count"
-                    stroke="#1976d2"
+                    stroke={colors.primary.main}
                     strokeWidth={2}
-                    dot={{ fill: '#1976d2' }}
+                    dot={{ fill: colors.primary.main }}
                     name="Neue Notizen"
                   />
                 </LineChart>

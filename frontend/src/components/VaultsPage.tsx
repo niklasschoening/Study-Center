@@ -229,7 +229,7 @@ export const VaultsPage: React.FC = () => {
 
         {/* Backup Section */}
         {vaults.length > 0 && (
-          <Box sx={{ p: 2, bgcolor: 'grey.100', borderTop: 1, borderColor: 'divider' }}>
+          <Box sx={{ p: 2, bgcolor: 'background.paper', borderTop: 1, borderColor: 'divider' }}>
             <Stack direction="row" justifyContent="space-between" alignItems="center">
               <Box>
                 <Typography variant="subtitle2">Backup erstellen</Typography>

@@ -19,6 +19,7 @@ import { ModuleCard } from './ModuleCard';
 import { NewNoteDialog } from './NewNoteDialog';
 import { BackendService } from '@services/BackendService';
 import { Module } from '@models';
+import { colors } from '../theme';
 
 export const Dashboard: React.FC = () => {
   const navigate = useNavigate();
@@ -198,7 +199,7 @@ function getMockModules(): Module[] {
         sourceFile: 'Mathe/Klausurvorbereitung.md'
       },
       lastUpdated: '2025-01-10T15:30:00',
-      color: '#1976d2'
+      color: colors.primary.main
     },
     {
       name: 'Physik',
@@ -213,14 +214,14 @@ function getMockModules(): Module[] {
         sourceFile: 'Physik/Übungen.md'
       },
       lastUpdated: '2025-01-09T12:00:00',
-      color: '#2e7d32'
+      color: colors.secondary.main
     },
     {
       name: 'Programmieren',
       noteCount: 18,
       openTaskCount: 7,
       lastUpdated: '2025-01-11T09:15:00',
-      color: '#ed6c02'
+      color: colors.primary.light
     }
   ];
 }

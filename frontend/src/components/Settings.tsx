@@ -42,6 +42,8 @@ import {
 } from '@mui/icons-material';
 import { BackendService } from '@services/BackendService';
 import { Vault } from '@models';
+import { colors } from '../theme';
+import { useThemeMode } from '../renderer';
 
 type SettingsTab = 'vaults' | 'google' | 'notifications' | 'templates' | 'appearance' | 'about';
 
@@ -72,9 +74,12 @@ export const Settings: React.FC = () => {
   // Google Auth state
   const [googleAuth, setGoogleAuth] = useState<{ authenticated: boolean; hasToken: boolean } | null>(null);
   const [syncStatus, setSyncStatus] = useState<{ tasks: number; events: number } | null>(null);
+  const [googleClientId, setGoogleClientId] = useState(() => localStorage.getItem('googleClientId') || '');
+  const [googleClientSecret, setGoogleClientSecret] = useState(() => localStorage.getItem('googleClientSecret') || '');
+  const [authLoading, setAuthLoading] = useState(false);
 
-  // Appearance state
-  const [darkMode, setDarkMode] = useState(false);
+  // Theme mode
+  const { mode, toggleMode } = useThemeMode();
 
   // Backup state
   const [backupInProgress, setBackupInProgress] = useState(false);
@@ -164,6 +169,32 @@ export const Settings: React.FC = () => {
     } catch (err) {
       console.error('Failed to remove vault:', err);
       setError('Fehler beim Entfernen des Vaults');
+    }
+  };
+
+  const handleGoogleConnect = async () => {
+    if (!googleClientId || !googleClientSecret) {
+      setError('Bitte Client ID und Client Secret eingeben');
+      return;
+    }
+
+    // Save credentials to localStorage
+    localStorage.setItem('googleClientId', googleClientId);
+    localStorage.setItem('googleClientSecret', googleClientSecret);
+
+    setAuthLoading(true);
+    setError(null);
+    try {
+      await BackendService.startGoogleAuth(googleClientId, googleClientSecret);
+      // Refresh auth status
+      const status = await BackendService.getGoogleAuthStatus();
+      setGoogleAuth(status);
+      setSuccess('Erfolgreich mit Google verbunden!');
+    } catch (err: any) {
+      console.error('Google auth failed:', err);
+      setError('Google-Authentifizierung fehlgeschlagen: ' + (err.message || 'Unbekannter Fehler'));
+    } finally {
+      setAuthLoading(false);
     }
   };
 
@@ -320,7 +351,7 @@ export const Settings: React.FC = () => {
 
       {/* Backup Section */}
       {vaults.length > 0 && (
-        <Box sx={{ p: 2, bgcolor: 'grey.100', borderTop: 1, borderColor: 'divider' }}>
+        <Box sx={{ p: 2, bgcolor: 'background.default', borderTop: 1, borderColor: 'divider' }}>
           <Stack direction="row" justifyContent="space-between" alignItems="center">
             <Box>
               <Typography variant="subtitle2">Backup erstellen</Typography>
@@ -371,7 +402,7 @@ export const Settings: React.FC = () => {
 
         {googleAuth?.authenticated ? (
           <>
-            <Box sx={{ mb: 3, p: 2, bgcolor: 'grey.100', borderRadius: 1 }}>
+            <Box sx={{ mb: 3, p: 2, bgcolor: 'background.default', borderRadius: 1 }}>
               <Typography variant="subtitle2" gutterBottom>
                 Synchronisierte Elemente:
               </Typography>
@@ -406,12 +437,39 @@ export const Settings: React.FC = () => {
               Verbinde dein Google-Konto, um Aufgaben mit Google Tasks und Termine
               mit Google Calendar zu synchronisieren.
             </Typography>
+
+            <Box sx={{ mb: 3 }}>
+              <TextField
+                label="Google Client ID"
+                value={googleClientId}
+                onChange={(e) => setGoogleClientId(e.target.value)}
+                fullWidth
+                size="small"
+                sx={{ mb: 2 }}
+                placeholder="xxxx.apps.googleusercontent.com"
+              />
+              <TextField
+                label="Google Client Secret"
+                value={googleClientSecret}
+                onChange={(e) => setGoogleClientSecret(e.target.value)}
+                fullWidth
+                size="small"
+                type="password"
+                placeholder="GOCSPX-..."
+              />
+              <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>
+                Erstelle OAuth-Credentials in der Google Cloud Console unter APIs &amp; Services → Credentials.
+                Redirect URI: http://localhost:8766/callback
+              </Typography>
+            </Box>
+
             <Button
               variant="contained"
               startIcon={<GoogleIcon />}
-              disabled
+              onClick={handleGoogleConnect}
+              disabled={!googleClientId || !googleClientSecret || authLoading}
             >
-              Mit Google verbinden (OAuth Setup erforderlich)
+              {authLoading ? 'Verbinde...' : 'Mit Google verbinden'}
             </Button>
           </Box>
         )}
@@ -529,14 +587,14 @@ export const Settings: React.FC = () => {
         <FormControlLabel
           control={
             <Switch
-              checked={darkMode}
-              onChange={(e) => setDarkMode(e.target.checked)}
+              checked={mode === 'dark'}
+              onChange={toggleMode}
             />
           }
           label="Dark Mode"
         />
         <Typography variant="body2" color="text.secondary" sx={{ ml: 4 }}>
-          Aktiviert das dunkle Farbschema (wird in zukünftiger Version unterstützt)
+          {mode === 'dark' ? 'Dunkles Farbschema aktiv' : 'Helles Farbschema aktiv'}
         </Typography>
       </Box>
 
@@ -546,7 +604,7 @@ export const Settings: React.FC = () => {
         Farbschema
       </Typography>
       <Stack direction="row" spacing={1} sx={{ mt: 1 }}>
-        {['#1976d2', '#2e7d32', '#ed6c02', '#9c27b0', '#00796b'].map((color) => (
+        {[colors.primary.main, colors.secondary.main, colors.primary.light, colors.secondary.light, colors.secondary.dark].map((color) => (
           <Box
             key={color}
             sx={{
@@ -555,7 +613,7 @@ export const Settings: React.FC = () => {
               bgcolor: color,
               borderRadius: 1,
               cursor: 'pointer',
-              border: color === '#1976d2' ? '3px solid black' : 'none'
+              border: color === colors.primary.main ? '3px solid white' : 'none'
             }}
           />
         ))}

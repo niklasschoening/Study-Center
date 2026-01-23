@@ -1,6 +1,8 @@
-import { app, BrowserWindow, Notification, ipcMain } from 'electron';
+import { app, BrowserWindow, Notification, ipcMain, shell } from 'electron';
 import { spawn, ChildProcess } from 'child_process';
 import path from 'path';
+import * as http from 'http';
+import * as url from 'url';
 
 /**
  * Study-Center Electron Main Process
@@ -207,6 +209,112 @@ ipcMain.handle('notifications:checkNow', async () => {
   await checkDeadlines();
   return { success: true };
 });
+
+// ====== Google OAuth Flow ======
+
+const GOOGLE_SCOPES = [
+  'https://www.googleapis.com/auth/calendar.readonly',
+  'https://www.googleapis.com/auth/calendar.events',
+  'https://www.googleapis.com/auth/tasks',
+  'https://www.googleapis.com/auth/tasks.readonly'
+].join(' ');
+
+const REDIRECT_PORT = 8766;
+const REDIRECT_URI = `http://localhost:${REDIRECT_PORT}/callback`;
+
+/**
+ * Start OAuth flow: open auth window, listen for callback
+ */
+ipcMain.handle('google:startAuth', async (_event, clientId: string, clientSecret: string) => {
+  return new Promise((resolve, reject) => {
+    // Build Google OAuth URL
+    const authUrl = new URL('https://accounts.google.com/o/oauth2/v2/auth');
+    authUrl.searchParams.set('client_id', clientId);
+    authUrl.searchParams.set('redirect_uri', REDIRECT_URI);
+    authUrl.searchParams.set('response_type', 'code');
+    authUrl.searchParams.set('scope', GOOGLE_SCOPES);
+    authUrl.searchParams.set('access_type', 'offline');
+    authUrl.searchParams.set('prompt', 'consent');
+
+    // Start local HTTP server to catch the callback
+    const server = http.createServer(async (req, res) => {
+      const parsedUrl = url.parse(req.url || '', true);
+
+      if (parsedUrl.pathname === '/callback') {
+        const code = parsedUrl.query.code as string;
+        const error = parsedUrl.query.error as string;
+
+        if (error) {
+          res.writeHead(200, { 'Content-Type': 'text/html' });
+          res.end('<html><body><h2>Authentifizierung fehlgeschlagen</h2><p>Du kannst dieses Fenster schließen.</p></body></html>');
+          server.close();
+          reject(new Error(error));
+          return;
+        }
+
+        if (code) {
+          // Exchange code for tokens
+          try {
+            const tokenResponse = await exchangeCodeForTokens(code, clientId, clientSecret);
+            res.writeHead(200, { 'Content-Type': 'text/html' });
+            res.end('<html><body><h2>Erfolgreich verbunden!</h2><p>Du kannst dieses Fenster schließen.</p></body></html>');
+            server.close();
+
+            // Save tokens to backend
+            await fetch('http://localhost:8765/api/auth/google/save-tokens', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(tokenResponse)
+            });
+
+            resolve({ success: true });
+          } catch (err: any) {
+            res.writeHead(200, { 'Content-Type': 'text/html' });
+            res.end('<html><body><h2>Token-Austausch fehlgeschlagen</h2><p>' + err.message + '</p></body></html>');
+            server.close();
+            reject(err);
+          }
+        }
+      }
+    });
+
+    server.listen(REDIRECT_PORT, () => {
+      // Open auth URL in default browser
+      shell.openExternal(authUrl.toString());
+    });
+
+    // Timeout after 2 minutes
+    setTimeout(() => {
+      server.close();
+      reject(new Error('OAuth timeout'));
+    }, 120000);
+  });
+});
+
+/**
+ * Exchange authorization code for access/refresh tokens
+ */
+async function exchangeCodeForTokens(code: string, clientId: string, clientSecret: string): Promise<any> {
+  const params = new URLSearchParams();
+  params.set('code', code);
+  params.set('client_id', clientId);
+  params.set('client_secret', clientSecret);
+  params.set('redirect_uri', REDIRECT_URI);
+  params.set('grant_type', 'authorization_code');
+
+  const response = await fetch('https://oauth2.googleapis.com/token', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: params.toString()
+  });
+
+  if (!response.ok) {
+    const error = await response.text();
+    throw new Error(`Token exchange failed: ${error}`);
+  }
+
+  return response.json();
+}
 
 /**
  * Create main application window

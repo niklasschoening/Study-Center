@@ -1,14 +1,31 @@
-import React, { useState, createContext, useContext, useCallback } from 'react';
+import React, { useState, useMemo, createContext, useContext, useCallback } from 'react';
 import ReactDOM from 'react-dom/client';
 import { HashRouter, Routes, Route, useNavigate, useLocation } from 'react-router-dom';
-import { ThemeProvider, createTheme, CssBaseline } from '@mui/material';
+import { ThemeProvider, CssBaseline } from '@mui/material';
 import { useHotkeys } from 'react-hotkeys-hook';
 import { Dashboard, ModuleDetail, Layout, PlaceholderView, Settings, Analytics, NewNoteDialog, VaultsPage, EventsOverview, TasksOverview } from '@components';
+import { createAppTheme, ThemeMode } from './theme';
 
 /**
  * Study-Center Renderer Process
  * React application entry point with Material-UI and Routing
  */
+
+// Theme mode context
+interface ThemeModeContextType {
+  mode: ThemeMode;
+  toggleMode: () => void;
+}
+
+const ThemeModeContext = createContext<ThemeModeContextType | null>(null);
+
+export const useThemeMode = () => {
+  const context = useContext(ThemeModeContext);
+  if (!context) {
+    throw new Error('useThemeMode must be used within ThemeModeProvider');
+  }
+  return context;
+};
 
 // Keyboard shortcuts context
 interface ShortcutsContextType {
@@ -27,21 +44,6 @@ export const useShortcuts = () => {
   return context;
 };
 
-// Material-UI Theme
-const theme = createTheme({
-  palette: {
-    mode: 'light',
-    primary: {
-      main: '#1976d2',
-    },
-    secondary: {
-      main: '#dc004e',
-    },
-  },
-  typography: {
-    fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
-  },
-});
 
 // Global keyboard shortcuts component
 const KeyboardShortcuts: React.FC<{
@@ -164,13 +166,30 @@ const AppWithShortcuts: React.FC = () => {
 };
 
 const App: React.FC = () => {
+  const [mode, setMode] = useState<ThemeMode>(() => {
+    const saved = localStorage.getItem('themeMode');
+    return (saved === 'light' || saved === 'dark') ? saved : 'dark';
+  });
+
+  const toggleMode = useCallback(() => {
+    setMode((prev) => {
+      const next = prev === 'dark' ? 'light' : 'dark';
+      localStorage.setItem('themeMode', next);
+      return next;
+    });
+  }, []);
+
+  const theme = useMemo(() => createAppTheme(mode), [mode]);
+
   return (
-    <ThemeProvider theme={theme}>
-      <CssBaseline />
-      <HashRouter>
-        <AppWithShortcuts />
-      </HashRouter>
-    </ThemeProvider>
+    <ThemeModeContext.Provider value={{ mode, toggleMode }}>
+      <ThemeProvider theme={theme}>
+        <CssBaseline />
+        <HashRouter>
+          <AppWithShortcuts />
+        </HashRouter>
+      </ThemeProvider>
+    </ThemeModeContext.Provider>
   );
 };
 

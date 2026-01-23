@@ -249,7 +249,7 @@ export const EventsOverview: React.FC = () => {
       {/* Past Events */}
       {pastEvents.length > 0 && (
         <Paper>
-          <Box sx={{ p: 2, bgcolor: 'grey.200' }}>
+          <Box sx={{ p: 2, bgcolor: 'background.default' }}>
             <Typography variant="h6">
               Vergangene Termine ({pastEvents.length})
             </Typography>
