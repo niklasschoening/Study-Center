@@ -4,6 +4,9 @@
 /frontend/node_modules/
 /build/
 
+# Claude
+.claude/
+
 # IDE
 .vscode/
 .idea/
