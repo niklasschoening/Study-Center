@@ -26,22 +26,33 @@ std::vector<ContentBlock> ContentBlockExtractor::extractFromString(
     // Two regex patterns for backwards compatibility:
     // 1. Old format: #Type=Category (explicit category) - must be only thing on the line
     // 2. New format: #Type (without =Category) - Category derived from folder
-    // IMPORTANT: Only match single # (not ## or more) to avoid matching Markdown headings
-    std::regex blockStartWithCategoryRegex(R"(^#(Formel|Formula|Task|Aufgabe|Termin|Event|Zusammenfassung|Summary)=(.+)$)", std::regex::multiline);
-    std::regex blockStartSimpleRegex(R"(^#(Formel|Formula|Task|Aufgabe|Termin|Event|Zusammenfassung|Summary)\s*$)", std::regex::multiline);
+    // IMPORTANT: Only match known tag types to avoid matching arbitrary content
+    // Note: Process line-by-line for MSVC compatibility (no std::regex::multiline)
+    std::regex blockStartWithCategoryRegex(R"(^#(Formel|Formula|Task|Aufgabe|Termin|Event|Zusammenfassung|Summary)=(.+)$)");
+    std::regex blockStartSimpleRegex(R"(^#(Formel|Formula|Task|Aufgabe|Termin|Event|Zusammenfassung|Summary)\s*$)");
 
-    // Collect all tag positions (both formats) for boundary checking
+    // First pass: collect all tag positions for boundary checking
     std::vector<size_t> allTagPositions;
+    {
+        std::istringstream scanStream(content);
+        std::string scanLine;
+        size_t scanPos = 0;
 
-    auto collectTagPositions = [&](const std::regex& regex) {
-        auto begin = std::sregex_iterator(content.begin(), content.end(), regex);
-        auto end = std::sregex_iterator();
-        for (auto it = begin; it != end; ++it) {
-            allTagPositions.push_back(it->position());
+        while (std::getline(scanStream, scanLine)) {
+            std::string cleanLine = scanLine;
+            if (!cleanLine.empty() && cleanLine.back() == '\r') {
+                cleanLine.pop_back();
+            }
+
+            std::smatch match;
+            if (std::regex_match(cleanLine, match, blockStartWithCategoryRegex) ||
+                std::regex_match(cleanLine, match, blockStartSimpleRegex)) {
+                allTagPositions.push_back(scanPos);
+            }
+
+            scanPos += scanLine.length() + 1; // +1 for \n
         }
-    };
-    collectTagPositions(blockStartWithCategoryRegex);
-    collectTagPositions(blockStartSimpleRegex);
+    }
     std::sort(allTagPositions.begin(), allTagPositions.end());
 
     // Helper: find the closest ---- delimiter after contentStartPos,
@@ -75,107 +86,85 @@ std::vector<ContentBlock> ContentBlockExtractor::extractFromString(
         return std::string::npos;
     };
 
-    // First, find all blocks with explicit category (old format: #Formel=Mathe)
-    auto blockStartsBegin = std::sregex_iterator(content.begin(), content.end(), blockStartWithCategoryRegex);
-    auto blockStartsEnd = std::sregex_iterator();
+    // Second pass: extract blocks line by line
+    std::istringstream stream(content);
+    std::string line;
+    size_t lineStartPos = 0;
 
-    for (auto it = blockStartsBegin; it != blockStartsEnd; ++it) {
-        std::smatch match = *it;
-
-        std::string typeStr = trim(match[1].str());
-        std::string category = trim(match[2].str());
-
-        BlockType type;
-        try {
-            type = parseBlockType(typeStr);
-        } catch (const std::invalid_argument&) {
-            continue;
+    while (std::getline(stream, line)) {
+        // Remove trailing \r if present (Windows line endings)
+        std::string cleanLine = line;
+        if (!cleanLine.empty() && cleanLine.back() == '\r') {
+            cleanLine.pop_back();
         }
 
-        size_t tagPos = match.position();
-        size_t tagEndPos = tagPos + match.length();
-        size_t contentStartPos = content.find('\n', tagEndPos);
-        if (contentStartPos == std::string::npos) {
-            continue;
-        }
-        contentStartPos++;
+        std::smatch match;
+        bool isExplicitCategory = false;
+        bool isSimpleFormat = false;
 
-        size_t delimiterPos = findDelimiter(contentStartPos, tagPos);
-        if (delimiterPos == std::string::npos) {
-            continue;
+        if (std::regex_match(cleanLine, match, blockStartWithCategoryRegex)) {
+            isExplicitCategory = true;
+        } else if (std::regex_match(cleanLine, match, blockStartSimpleRegex)) {
+            isSimpleFormat = true;
         }
 
-        std::string blockContent = content.substr(contentStartPos, delimiterPos - contentStartPos);
-        blockContent = trim(blockContent);
+        if (isExplicitCategory || isSimpleFormat) {
+            std::string typeStr = trim(match[1].str());
+            std::string category = isExplicitCategory ? trim(match[2].str()) : defaultCategory;
 
-        if (blockContent.empty()) {
-            continue;
+            BlockType type;
+            try {
+                type = parseBlockType(typeStr);
+            } catch (const std::invalid_argument&) {
+                lineStartPos += line.length() + 1;
+                continue;
+            }
+
+            size_t tagEndPos = lineStartPos + cleanLine.length();
+            size_t contentStartPos = content.find('\n', tagEndPos);
+            if (contentStartPos == std::string::npos) {
+                lineStartPos += line.length() + 1;
+                continue;
+            }
+            contentStartPos++;
+
+            // Use bounded delimiter search (stops at next tag)
+            size_t delimiterPos = findDelimiter(contentStartPos, lineStartPos);
+            if (delimiterPos == std::string::npos) {
+                lineStartPos += line.length() + 1;
+                continue;
+            }
+
+            std::string blockContent = content.substr(contentStartPos, delimiterPos - contentStartPos);
+            blockContent = trim(blockContent);
+
+            // Skip empty blocks
+            if (blockContent.empty()) {
+                lineStartPos += line.length() + 1;
+                continue;
+            }
+
+            int lineNum = getLineNumber(content, lineStartPos);
+
+            ContentBlock block;
+            block.type = type;
+            block.category = category;
+            block.content = blockContent;
+            block.sourceFile = sourceFile;
+            block.lineNumber = lineNum;
+
+            blocks.push_back(block);
+
+            if (isExplicitCategory) {
+                std::cout << "[ContentBlockExtractor] Found " << blockTypeToString(type)
+                          << " block (explicit category: '" << category << "') at line " << lineNum << std::endl;
+            } else {
+                std::cout << "[ContentBlockExtractor] Found " << blockTypeToString(type)
+                          << " block (folder category: '" << defaultCategory << "') at line " << lineNum << std::endl;
+            }
         }
 
-        int lineNum = getLineNumber(content, tagPos);
-
-        ContentBlock block;
-        block.type = type;
-        block.category = category;
-        block.content = blockContent;
-        block.sourceFile = sourceFile;
-        block.lineNumber = lineNum;
-
-        blocks.push_back(block);
-
-        std::cout << "[ContentBlockExtractor] Found " << blockTypeToString(type)
-                  << " block (explicit category: '" << category << "') at line " << lineNum << std::endl;
-    }
-
-    // Then, find all blocks with simple format (new format: #Formula without =Category)
-    auto simpleBlocksBegin = std::sregex_iterator(content.begin(), content.end(), blockStartSimpleRegex);
-    auto simpleBlocksEnd = std::sregex_iterator();
-
-    for (auto it = simpleBlocksBegin; it != simpleBlocksEnd; ++it) {
-        std::smatch match = *it;
-
-        std::string typeStr = trim(match[1].str());
-
-        BlockType type;
-        try {
-            type = parseBlockType(typeStr);
-        } catch (const std::invalid_argument&) {
-            continue;
-        }
-
-        size_t tagPos = match.position();
-        size_t tagEndPos = tagPos + match.length();
-        size_t contentStartPos = content.find('\n', tagEndPos);
-        if (contentStartPos == std::string::npos) {
-            continue;
-        }
-        contentStartPos++;
-
-        size_t delimiterPos = findDelimiter(contentStartPos, tagPos);
-        if (delimiterPos == std::string::npos) {
-            continue;
-        }
-
-        std::string blockContent = content.substr(contentStartPos, delimiterPos - contentStartPos);
-        blockContent = trim(blockContent);
-
-        if (blockContent.empty()) {
-            continue;
-        }
-
-        int lineNum = getLineNumber(content, tagPos);
-
-        ContentBlock block;
-        block.type = type;
-        block.category = defaultCategory;  // Use category from folder path
-        block.content = blockContent;
-        block.sourceFile = sourceFile;
-        block.lineNumber = lineNum;
-
-        blocks.push_back(block);
-
-        std::cout << "[ContentBlockExtractor] Found " << blockTypeToString(type)
-                  << " block (folder category: '" << defaultCategory << "') at line " << lineNum << std::endl;
+        lineStartPos += line.length() + 1; // +1 for \n consumed by getline
     }
 
     std::cout << "[ContentBlockExtractor] Extracted " << blocks.size()
