@@ -26,9 +26,10 @@ import {
 import { useNavigate, useLocation } from 'react-router-dom';
 import { SearchBar } from './SearchBar';
 
-// Platform detection for shortcut display
+// Platform detection for shortcut display and title bar
 const isMac = typeof window !== 'undefined' && navigator.platform.toUpperCase().indexOf('MAC') >= 0;
 const modKey = isMac ? '⌘' : 'Ctrl+';
+
 
 interface LayoutProps {
   children: React.ReactNode;
@@ -56,7 +57,7 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
 
   const drawer = (
     <Box>
-      <Toolbar>
+      <Toolbar sx={{ WebkitAppRegion: 'drag', pl: isMac ? '78px' : undefined }}>
         <Typography variant="h6" noWrap component="div">
           Study-Center
         </Typography>
@@ -113,7 +114,8 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
         position="fixed"
         sx={{
           width: { sm: `calc(100% - ${DRAWER_WIDTH}px)` },
-          ml: { sm: `${DRAWER_WIDTH}px` }
+          ml: { sm: `${DRAWER_WIDTH}px` },
+          WebkitAppRegion: 'drag'
         }}
       >
         <Toolbar>
@@ -121,14 +123,14 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
             color="inherit"
             edge="start"
             onClick={handleDrawerToggle}
-            sx={{ mr: 2, display: { sm: 'none' } }}
+            sx={{ mr: 2, display: { sm: 'none' }, WebkitAppRegion: 'no-drag' }}
           >
             <MenuIcon />
           </IconButton>
           <Typography variant="h6" noWrap component="div" sx={{ flexGrow: 0, mr: 3 }}>
             Study-Center
           </Typography>
-          <Box sx={{ flexGrow: 1, display: 'flex', justifyContent: 'center' }}>
+          <Box sx={{ flexGrow: 1, display: 'flex', justifyContent: 'center', WebkitAppRegion: 'no-drag' }}>
             <SearchBar />
           </Box>
         </Toolbar>
