@@ -34,10 +34,15 @@ const mainConfig = {
   target: 'electron-main',
   output: {
     path: path.resolve(__dirname, 'dist'),
-    filename: 'main.js'
+    filename: 'main.js',
+    libraryTarget: 'commonjs2'
   },
   externals: {
-    electron: 'commonjs electron'
+    electron: 'commonjs2 electron',
+    'child_process': 'commonjs2 child_process',
+    path: 'commonjs2 path',
+    http: 'commonjs2 http',
+    url: 'commonjs2 url'
   },
   node: {
     __dirname: false,

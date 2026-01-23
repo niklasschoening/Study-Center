@@ -3409,7 +3409,7 @@ void IPCServer::setupRoutes() {
                 }
             }
 
-            // Collect all formulas from vault to find the selected ones
+            // Collect formulas filtered by module (matching the frontend's view)
             FileScanner scanner;
             auto files = scanner.scanVault(vault.path);
 
@@ -3418,6 +3418,11 @@ void IPCServer::setupRoutes() {
 
             std::vector<ContentBlock> allFormulas;
             for (const auto& file : files) {
+                // Only include files from the specified module (same filter as /api/modules/{module}/formulas)
+                if (!moduleName.empty() && file.module != moduleName) {
+                    continue;
+                }
+
                 try {
                     auto doc = parser.parse(vault.path / file.path);
                     auto blocks = extractor.extract(doc, file.path.string());

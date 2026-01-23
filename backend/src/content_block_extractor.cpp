@@ -3,6 +3,7 @@
 #include <sstream>
 #include <iostream>
 #include <filesystem>
+#include <algorithm>
 
 namespace studycenter {
 
@@ -23,10 +24,56 @@ std::vector<ContentBlock> ContentBlockExtractor::extractFromString(
     std::string defaultCategory = extractCategoryFromPath(sourceFile);
 
     // Two regex patterns for backwards compatibility:
-    // 1. Old format: #Type=Category (explicit category)
+    // 1. Old format: #Type=Category (explicit category) - must be only thing on the line
     // 2. New format: #Type (without =Category) - Category derived from folder
-    std::regex blockStartWithCategoryRegex(R"(^#(\w+)=(.+)$)", std::regex::multiline);
+    // IMPORTANT: Only match single # (not ## or more) to avoid matching Markdown headings
+    std::regex blockStartWithCategoryRegex(R"(^#(Formel|Formula|Task|Aufgabe|Termin|Event|Zusammenfassung|Summary)=(.+)$)", std::regex::multiline);
     std::regex blockStartSimpleRegex(R"(^#(Formel|Formula|Task|Aufgabe|Termin|Event|Zusammenfassung|Summary)\s*$)", std::regex::multiline);
+
+    // Collect all tag positions (both formats) for boundary checking
+    std::vector<size_t> allTagPositions;
+
+    auto collectTagPositions = [&](const std::regex& regex) {
+        auto begin = std::sregex_iterator(content.begin(), content.end(), regex);
+        auto end = std::sregex_iterator();
+        for (auto it = begin; it != end; ++it) {
+            allTagPositions.push_back(it->position());
+        }
+    };
+    collectTagPositions(blockStartWithCategoryRegex);
+    collectTagPositions(blockStartSimpleRegex);
+    std::sort(allTagPositions.begin(), allTagPositions.end());
+
+    // Helper: find the closest ---- delimiter after contentStartPos,
+    // but before the next tag (to avoid grabbing content from another block)
+    auto findDelimiter = [&](size_t contentStartPos, size_t tagPos) -> size_t {
+        // Find the next tag after this one (as upper boundary)
+        size_t upperBound = std::string::npos;
+        for (size_t pos : allTagPositions) {
+            if (pos > tagPos) {
+                upperBound = pos;
+                break;
+            }
+        }
+
+        // Search for ---- delimiter between content start and upper boundary
+        size_t searchEnd = (upperBound != std::string::npos) ? upperBound : content.length();
+        size_t pos = contentStartPos;
+
+        while (pos < searchEnd) {
+            size_t found = content.find("----", pos);
+            if (found == std::string::npos || found >= searchEnd) {
+                return std::string::npos;
+            }
+            // Verify it's at the start of a line (preceded by newline or is at position 0)
+            if (found == 0 || content[found - 1] == '\n') {
+                return found;
+            }
+            pos = found + 4;
+        }
+
+        return std::string::npos;
+    };
 
     // First, find all blocks with explicit category (old format: #Formel=Mathe)
     auto blockStartsBegin = std::sregex_iterator(content.begin(), content.end(), blockStartWithCategoryRegex);
@@ -45,18 +92,15 @@ std::vector<ContentBlock> ContentBlockExtractor::extractFromString(
             continue;
         }
 
-        size_t tagEndPos = match.position() + match.length();
+        size_t tagPos = match.position();
+        size_t tagEndPos = tagPos + match.length();
         size_t contentStartPos = content.find('\n', tagEndPos);
         if (contentStartPos == std::string::npos) {
             continue;
         }
         contentStartPos++;
 
-        size_t delimiterPos = content.find("\n----", contentStartPos);
-        if (delimiterPos == std::string::npos) {
-            delimiterPos = content.find("----", contentStartPos);
-        }
-
+        size_t delimiterPos = findDelimiter(contentStartPos, tagPos);
         if (delimiterPos == std::string::npos) {
             continue;
         }
@@ -64,7 +108,11 @@ std::vector<ContentBlock> ContentBlockExtractor::extractFromString(
         std::string blockContent = content.substr(contentStartPos, delimiterPos - contentStartPos);
         blockContent = trim(blockContent);
 
-        int lineNum = getLineNumber(content, match.position());
+        if (blockContent.empty()) {
+            continue;
+        }
+
+        int lineNum = getLineNumber(content, tagPos);
 
         ContentBlock block;
         block.type = type;
@@ -95,18 +143,15 @@ std::vector<ContentBlock> ContentBlockExtractor::extractFromString(
             continue;
         }
 
-        size_t tagEndPos = match.position() + match.length();
+        size_t tagPos = match.position();
+        size_t tagEndPos = tagPos + match.length();
         size_t contentStartPos = content.find('\n', tagEndPos);
         if (contentStartPos == std::string::npos) {
             continue;
         }
         contentStartPos++;
 
-        size_t delimiterPos = content.find("\n----", contentStartPos);
-        if (delimiterPos == std::string::npos) {
-            delimiterPos = content.find("----", contentStartPos);
-        }
-
+        size_t delimiterPos = findDelimiter(contentStartPos, tagPos);
         if (delimiterPos == std::string::npos) {
             continue;
         }
@@ -114,7 +159,11 @@ std::vector<ContentBlock> ContentBlockExtractor::extractFromString(
         std::string blockContent = content.substr(contentStartPos, delimiterPos - contentStartPos);
         blockContent = trim(blockContent);
 
-        int lineNum = getLineNumber(content, match.position());
+        if (blockContent.empty()) {
+            continue;
+        }
+
+        int lineNum = getLineNumber(content, tagPos);
 
         ContentBlock block;
         block.type = type;
