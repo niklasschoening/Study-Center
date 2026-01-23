@@ -59,27 +59,40 @@
     "appId": "com.niklas.studycenter",
     "productName": "Study-Center",
     "directories": {
-      "output": "dist"
+      "output": "release"
     },
     "mac": {
       "category": "public.app-category.education",
       "target": [
-        "dmg",
-        "zip"
+        "dmg"
       ],
-      "icon": "../build/icon.icns"
+      "icon": "build/icon.icns",
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false,
+      "extraResources": [
+        {
+          "from": "../backend/build/bin/StudyCenterBackend",
+          "to": "backend/StudyCenterBackend"
+        }
+      ]
     },
     "win": {
       "target": [
-        "nsis",
-        "portable"
+        "nsis"
       ],
-      "icon": "../build/icon.ico"
+      "icon": "build/icon.ico",
+      "extraResources": [
+        {
+          "from": "../backend/build/bin/Release/StudyCenterBackend.exe",
+          "to": "backend/StudyCenterBackend.exe"
+        }
+      ]
     },
     "files": [
       "dist/**/*",
-      "../backend/build/bin/StudyCenterBackend",
-      "../backend/build/Release/StudyCenterBackend.exe"
-    ]
+      "package.json"
+    ],
+    "publish": null,
+    "asar": true
   }
 }
